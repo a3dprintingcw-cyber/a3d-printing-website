@@ -225,6 +225,31 @@ await t('a normal website order still needs an email, and WhatsApp still needs a
   assert(o.source === 'website', 'source could be faked: ' + o.source);
 });
 
+
+await t("Claude's GitHub token: right repo in, anything else out", async () => {
+  const { verifyGithubToken } = await import('./src/assistant.js');
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1' };
+  const env = { ASSISTANT_REPO: 'a3dprintingcw-cyber/a3d-inbox', __TEST_JWKS: [jwk] };
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const good = { iss: 'https://token.actions.githubusercontent.com', aud: 'a3d-backoffice', repository: 'a3dprintingcw-cyber/a3d-inbox', ref: 'refs/heads/main', exp: now + 300, nbf: now - 5 };
+  const sign = async (claims, key = kp.privateKey, kid = 'k1') => {
+    const head = enc({ alg: 'RS256', kid }) + '.' + enc(claims);
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head));
+    return head + '.' + Buffer.from(sig).toString('base64url');
+  };
+  assert(await verifyGithubToken(await sign(good), env), 'good token refused');
+  assert(!(await verifyGithubToken(await sign({ ...good, repository: 'someone/else' }), env)), 'other repo accepted');
+  assert(!(await verifyGithubToken(await sign({ ...good, aud: 'other' }), env)), 'other audience accepted');
+  assert(!(await verifyGithubToken(await sign({ ...good, ref: 'refs/heads/evil' }), env)), 'other branch accepted');
+  assert(!(await verifyGithubToken(await sign({ ...good, exp: now - 10 }), env)), 'expired accepted');
+  assert(!(await verifyGithubToken(await sign(good, other.privateKey), env)), 'forged signature accepted');
+  assert(!(await verifyGithubToken(await sign(good), { __TEST_JWKS: [jwk] })), 'accepted with no repo configured');
+  assert(!(await verifyGithubToken('not.a.token', env)), 'junk accepted');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);
