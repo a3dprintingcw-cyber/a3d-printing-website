@@ -852,6 +852,27 @@ await t('an agreed price can be set without a quote, in any normal way of writin
   assert(td.orders.find((o) => o.id === j.id).price_cents === 4000, 'to-do has no price');
 });
 
+await t('the money page adds up paid quotes and orders marked paid, by month', async () => {
+  const yr = new Date().getUTCFullYear();
+  const mk = async (name, price, payment) => {
+    const j = await (await A('/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notes: 'money test', product: 'Coasters', price }) })).json();
+    if (payment) await A('/orders/' + j.id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ payment }) });
+    return j.id;
+  };
+  const before = await (await A('/money')).json();
+  await mk('Money Full', '100', 'full');
+  await mk('Money Half', '80', 'half');
+  const owedId = await mk('Money Owes', '30', null);
+  const m = await (await A('/money?year=' + yr)).json();
+  assert(m.year === yr && m.years.includes(yr), 'years');
+  assert(m.totals.received - before.totals.received === 14000, 'received +' + (m.totals.received - before.totals.received));
+  assert(m.received[new Date().getUTCMonth()] >= 14000, 'month bar');
+  assert(m.owed.some((o) => o.id === owedId && o.owed === 3000), 'owed list');
+  assert(m.owed.some((o) => o.name === 'Money Half' && o.owed === 4000), 'half still owes half');
+  assert(m.byWhat.some((r) => r.name === 'Coasters'), 'what sells');
+  assert(ADMIN_HTML.includes('href="#/money"') && ADMIN_HTML.includes('function moneyPage'), 'no Money tab');
+});
+
 await t('the back office has the to-do page, the new order form, and to-do on the main page', async () => {
   for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'id="nof-drop"', 'function renderNofFiles']) {
     assert(ADMIN_HTML.includes(needle), 'missing ' + needle);

@@ -464,6 +464,82 @@ export async function adminRoutes(request, env, url, email) {
   const method = request.method;
   await ensureDueColumn(env);
 
+  // Money: what came in, per month and per year. Each order is worth its
+  // agreed price, or else its latest quote. Money counts as received when a
+  // quote was paid online (on its paid date), or when the order was marked
+  // Paid / Paid half by hand (on the date that was tapped).
+  if (p === '/money' && method === 'GET') {
+    const rows = (await env.DB.prepare(
+      `SELECT o.id, o.ref, o.mode, o.status, o.source, o.notes, o.price_cents, o.payment, o.created_at, o.updated_at,
+              c.id customer_id, c.name customer_name, c.company customer_company,
+              (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents,
+              (SELECT SUM(q.total_cents) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_cents,
+              (SELECT MAX(q.paid_at) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_at,
+              (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid in full') full_at,
+              (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid half') half_at
+       FROM orders o JOIN customers c ON c.id = o.customer_id`,
+    ).all()).results;
+    // One line per payment: [date, cents, order].
+    const payments = [];
+    const orders = rows.map((o) => {
+      const value = o.price_cents || o.quote_cents || o.quote_paid_cents || 0;
+      let received = 0;
+      if (o.quote_paid_cents) {
+        received = o.quote_paid_cents;
+        payments.push({ at: o.quote_paid_at, cents: received, how: 'Paid online', o });
+      } else if (o.payment === 'full' && value) {
+        received = value;
+        payments.push({ at: o.full_at || o.updated_at, cents: value, how: 'Paid', o });
+      } else if (o.payment === 'half' && value) {
+        received = Math.round(value / 2);
+        payments.push({ at: o.half_at || o.updated_at, cents: received, how: 'Paid half', o });
+      }
+      return { ...o, value, received };
+    });
+    const year = Number(url.searchParams.get('year')) || new Date().getUTCFullYear();
+    const yearOf = (iso) => Number(String(iso || '').slice(0, 4));
+    const monthOf = (iso) => Number(String(iso || '').slice(5, 7)) - 1;
+    const years = [...new Set([new Date().getUTCFullYear(), ...orders.map((o) => yearOf(o.created_at)), ...payments.map((x) => yearOf(x.at))])]
+      .filter(Boolean).sort((a, b) => b - a);
+    const received = Array(12).fill(0), booked = Array(12).fill(0), count = Array(12).fill(0);
+    const what = (o) => o.mode === 'dev' ? 'Web / app' : ((String(o.notes || '').match(/^Order: ([^\n]+)/) || [])[1] || 'Other 3D prints');
+    const bySource = {}, byWhat = {}, byCustomer = {};
+    for (const x of payments) {
+      if (yearOf(x.at) !== year) continue;
+      received[monthOf(x.at)] += x.cents;
+      const src = x.o.source === 'counter' ? 'Added by hand' : x.o.source === 'whatsapp' ? 'Website, then WhatsApp' : 'Website';
+      bySource[src] = (bySource[src] || 0) + x.cents;
+      byWhat[what(x.o)] = (byWhat[what(x.o)] || 0) + x.cents;
+      const who = x.o.customer_company || x.o.customer_name;
+      byCustomer[who] = (byCustomer[who] || 0) + x.cents;
+    }
+    for (const o of orders) {
+      if (yearOf(o.created_at) !== year || o.status === 'lost') continue;
+      booked[monthOf(o.created_at)] += o.value;
+      count[monthOf(o.created_at)] += 1;
+    }
+    const top = (obj, n) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name, cents]) => ({ name, cents }));
+    const owed = orders
+      .filter((o) => o.value > o.received && !['lost', 'closed'].includes(o.status))
+      .map((o) => ({ id: o.id, ref: o.ref, name: o.customer_company || o.customer_name, what: what(o), value: o.value, owed: o.value - o.received, payment: o.payment, status: o.status }))
+      .sort((a, b) => b.owed - a.owed);
+    const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+    const allTime = sum(payments.map((x) => x.cents));
+    return json({
+      year, years,
+      received, booked, count,
+      totals: {
+        received: sum(received), booked: sum(booked), orders: sum(count),
+        average: sum(count) ? Math.round(sum(booked) / sum(count)) : 0,
+        owed: sum(owed.map((o) => o.owed)), allTime,
+      },
+      bySource: top(bySource, 5), byWhat: top(byWhat, 8), topCustomers: top(byCustomer, 8),
+      owed: owed.slice(0, 30),
+      recent: payments.filter((x) => yearOf(x.at) === year).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 15)
+        .map((x) => ({ at: x.at, cents: x.cents, how: x.how, id: x.o.id, ref: x.o.ref, name: x.o.customer_company || x.o.customer_name })),
+    });
+  }
+
   // The to-do list: everything that still needs doing, soonest first, then
   // what is printed and waiting to be picked up.
   if (p === '/todo' && method === 'GET') {

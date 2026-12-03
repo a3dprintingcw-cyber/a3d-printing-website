@@ -169,6 +169,20 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .chips span { display:inline-block; padding:8px 13px; border-radius:999px; border:1px solid var(--border); background:var(--paper); color:var(--ink); font-size:13.5px; font-weight:600; cursor:pointer; }
   .chips input:checked + span { background:var(--blue); border-color:var(--blue); color:#fff; }
   .quick-dates { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  /* money */
+  .yearbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .yearbar a { padding:7px 14px; border-radius:999px; border:1px solid var(--border); text-decoration:none; color:var(--ink); font-weight:700; font-size:14px; }
+  .yearbar a.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .tile.big b { color:var(--ok); }
+  .mchart { width:100%; height:auto; display:block; }
+  .mchart .bar { fill:var(--blue); } .mchart .ghost { fill:var(--blue-light); }
+  .mchart text { fill:var(--ink-soft); font-size:11px; font-family:inherit; }
+  .mrow { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:14px; }
+  .mrow:last-child { border-bottom:0; }
+  .mrow .bar-bg { flex:1; margin:0 10px; align-self:center; height:6px; border-radius:3px; background:var(--paper-soft); overflow:hidden; }
+  .mrow .bar-bg i { display:block; height:100%; background:var(--blue); border-radius:3px; }
+  .mgrid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  @media (max-width:760px) { .mgrid { grid-template-columns:1fr; } }
   .dropzone { border:2px dashed var(--border); border-radius:var(--radius); padding:26px 16px; text-align:center; cursor:pointer;
     display:flex; flex-direction:column; align-items:center; gap:4px; background:var(--paper-soft); transition:border-color .15s, background .15s; }
   .dropzone:hover, .dropzone.over { border-color:var(--blue); background:var(--blue-light); }
@@ -261,6 +275,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
       <a href="#/customers" data-route="customers">Customers</a>
       <a href="#/prices" data-route="prices">Prices</a>
       <a href="#/settings" data-route="settings">Settings</a>
+      <a href="#/money" data-route="money">Money</a>
     </nav>
     <div class="who" id="who"></div>
   </aside>
@@ -556,6 +571,58 @@ function todoSet(id, body) {
 function setDue(id, value, fromList) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
     .then(function () { if (fromList) { return window._todoBack === 'todo' ? todo() : dashboard(); } orderDetail(id); }).catch(showError);
+}
+
+// ---------------------------------------------------------------- money
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function moneyChart(received, booked) {
+  var max = Math.max.apply(null, received.concat(booked).concat([1]));
+  var W = 720, H = 220, pad = 24, bw = (W - pad) / 12;
+  var svg = '<svg class="mchart" viewBox="0 0 ' + W + ' ' + (H + 22) + '" role="img" aria-label="Money received per month">';
+  for (var i = 0; i < 12; i++) {
+    var x = pad + i * bw + bw * 0.15, w = bw * 0.7;
+    var hb = Math.round((booked[i] / max) * H), hr = Math.round((received[i] / max) * H);
+    svg += '<rect class="ghost" x="' + x + '" y="' + (H - hb) + '" width="' + w + '" height="' + hb + '" rx="4"><title>' + MONTHS[i] + ': ' + money(booked[i]) + ' in orders</title></rect>';
+    svg += '<rect class="bar" x="' + (x + w * 0.18) + '" y="' + (H - hr) + '" width="' + (w * 0.64) + '" height="' + hr + '" rx="3"><title>' + MONTHS[i] + ': ' + money(received[i]) + ' received</title></rect>';
+    svg += '<text x="' + (x + w / 2) + '" y="' + (H + 16) + '" text-anchor="middle">' + MONTHS[i] + '</text>';
+    if (received[i]) svg += '<text x="' + (x + w / 2) + '" y="' + Math.max(12, H - hr - 5) + '" text-anchor="middle">' + Math.round(received[i] / 100) + '</text>';
+  }
+  return svg + '</svg>';
+}
+function moneyRows(list) {
+  if (!list.length) return '<p class="muted">Nothing yet.</p>';
+  var max = list[0].cents || 1;
+  return list.map(function (r) {
+    return '<div class="mrow"><span>' + esc(r.name) + '</span><span class="bar-bg"><i style="width:' + Math.max(3, Math.round(r.cents / max * 100)) + '%"></i></span><b>' + money(r.cents) + '</b></div>';
+  }).join('');
+}
+function moneyPage(yr) {
+  api('/money' + (yr ? '?year=' + encodeURIComponent(yr) : '')).then(function (m) {
+    var t = m.totals;
+    var html = '<div class="head"><div><h1>Money</h1><p class="sub">What came in, from paid quotes and the orders you marked Paid or Paid half.</p></div></div>' +
+      '<div class="yearbar">' + m.years.map(function (y) { return '<a href="#/money/' + y + '" class="' + (y === m.year ? 'on' : '') + '">' + y + '</a>'; }).join('') + '</div>' +
+      '<div class="tiles">' +
+      '<div class="tile big"><b>' + money(t.received) + '</b><span>received in ' + m.year + '</span></div>' +
+      '<div class="tile"><b>' + money(t.booked) + '</b><span>in orders taken in ' + m.year + '</span></div>' +
+      '<div class="tile"><b>' + money(t.owed) + '</b><span>still to be paid (all orders)</span></div>' +
+      '<div class="tile"><b>' + t.orders + '</b><span>orders, about ' + money(t.average) + ' each</span></div>' +
+      '</div>' +
+      '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">' + m.year + ' month by month</h2>' + moneyChart(m.received, m.booked) +
+      '<p class="muted" style="margin:6px 0 0">Dark bars: money received. Light bars: value of the orders taken that month.</p></div>' +
+      '<div class="mgrid">' +
+      '<div class="card"><h2 style="margin-top:0">Where it came from</h2>' + moneyRows(m.bySource) + '</div>' +
+      '<div class="card"><h2 style="margin-top:0">What sells</h2>' + moneyRows(m.byWhat) + '</div>' +
+      '<div class="card"><h2 style="margin-top:0">Best customers</h2>' + moneyRows(m.topCustomers) + '</div>' +
+      '<div class="card"><h2 style="margin-top:0">Still to be paid</h2>' + (m.owed.length ? m.owed.map(function (o) {
+        return '<div class="mrow"><a href="#/order/' + o.id + '">' + esc(o.name) + ' <span class="muted">' + esc(o.what) + (o.payment === 'half' ? ', half paid' : '') + '</span></a><b>' + money(o.owed) + '</b></div>';
+      }).join('') : '<p class="muted">Everyone has paid. &#127881;</p>') + '</div>' +
+      '</div>' +
+      '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Latest payments in ' + m.year + '</h2>' + (m.recent.length ? m.recent.map(function (x) {
+        return '<div class="mrow"><a href="#/order/' + x.id + '">' + esc(x.name) + ' <span class="muted">' + esc(x.ref) + ', ' + esc(x.how) + ', ' + esc(String(x.at || '').slice(0, 10)) + '</span></a><b>' + money(x.cents) + '</b></div>';
+      }).join('') : '<p class="muted">No payments recorded in ' + m.year + ' yet. Mark orders Paid on the to-do list and they show up here.</p>') + '</div>' +
+      '<p class="muted" style="margin-top:14px">All time received: <b>' + money(t.allTime) + '</b></p>';
+    view.innerHTML = html;
+  }).catch(showError);
 }
 
 // ---------------------------------------------------------- new order form
@@ -1480,6 +1547,7 @@ function route() {
   var parts = h.split('/');
   setNav(parts[0] || '');
   if (parts[0] === 'todo') return todo();
+  if (parts[0] === 'money') return moneyPage(parts[1]);
   if (parts[0] === 'new') return newOrderForm(parts[1]);
   if (parts[0] === 'orders') return orders();
   if (parts[0] === 'order' && parts[1]) return orderDetail(Number(parts[1]));
