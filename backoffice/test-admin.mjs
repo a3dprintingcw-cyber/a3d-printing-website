@@ -836,7 +836,7 @@ await t('the to-do list shows open orders soonest first, and follows printed, do
 });
 
 await t('the back office has the to-do page, the new order form, and to-do on the main page', async () => {
-  for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'type="file" name="files" multiple']) {
+  for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'id="nof-drop"', 'function renderNofFiles']) {
     assert(ADMIN_HTML.includes(needle), 'missing ' + needle);
   }
 });

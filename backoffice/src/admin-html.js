@@ -169,6 +169,14 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .chips span { display:inline-block; padding:8px 13px; border-radius:999px; border:1px solid var(--border); background:var(--paper); color:var(--ink); font-size:13.5px; font-weight:600; cursor:pointer; }
   .chips input:checked + span { background:var(--blue); border-color:var(--blue); color:#fff; }
   .quick-dates { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .dropzone { border:2px dashed var(--border); border-radius:var(--radius); padding:26px 16px; text-align:center; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:4px; background:var(--paper-soft); transition:border-color .15s, background .15s; }
+  .dropzone:hover, .dropzone.over { border-color:var(--blue); background:var(--blue-light); }
+  .dz-icon { font-size:28px; color:var(--blue); line-height:1; }
+  .dz-list { margin-top:8px; }
+  .dz-file { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 12px; margin-top:6px;
+    border-radius:10px; background:var(--blue-light); font-size:13.5px; font-weight:600; word-break:break-all; }
+  .dz-file .muted { white-space:nowrap; font-weight:500; }
   /* The website switch. A real checkbox underneath, so it keeps keyboard
      focus and a screen reader still hears "checkbox, checked". */
   .switch { position:relative; display:inline-block; width:42px; height:24px; cursor:pointer; }
@@ -577,19 +585,41 @@ function newOrderForm(mode) {
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(1)">Tomorrow</button>' +
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(3)">In 3 days</button>' +
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(7)">Next week</button></div>' +
-    '<label>Files <span class="muted">STL, 3MF, photos, anything they sent you</span><input type="file" name="files" multiple></label>' +
+    '<label>Files <span class="muted">STL, 3MF, photos, anything they sent you</span></label>' +
+    '<div class="dropzone" id="nof-drop" tabindex="0" role="button">' +
+    '<div class="dz-icon">&#8679;</div><b>Tap to add files</b><span class="muted">or drag them in here</span>' +
+    '<input type="file" id="nof-files" multiple style="display:none"></div>' +
+    '<div id="nof-list" class="dz-list"></div>' +
     '<label>Email <span class="muted">optional</span><input name="email" type="email"></label>' +
     '<label>Company <span class="muted">optional</span><input name="company"></label>' +
     '<div class="bar" style="margin-top:14px"><button class="primary" type="submit" id="nof-go">Save order</button>' +
     '<button type="button" onclick="history.back()">Cancel</button></div><p class="muted" id="nof-msg"></p></form>';
   view.innerHTML = html;
+  window._nofFiles = [];
+  var drop = document.getElementById('nof-drop'), input = document.getElementById('nof-files');
+  var add = function (list) { for (var i = 0; i < list.length; i++) window._nofFiles.push(list[i]); renderNofFiles(); };
+  drop.addEventListener('click', function () { input.click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', function () { add(input.files); input.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) add(e.dataTransfer.files); });
+}
+function renderNofFiles() {
+  var el = document.getElementById('nof-list'); if (!el) return;
+  el.innerHTML = window._nofFiles.map(function (f, i) {
+    var size = f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+    return '<div class="dz-file"><span>' + esc(f.name) + '</span><span class="muted">' + size +
+      ' <button type="button" class="small" onclick="window._nofFiles.splice(' + i + ',1);renderNofFiles()">Remove</button></span></div>';
+  }).join('');
 }
 function submitNewOrder(ev, mode) {
   ev.preventDefault();
   var f = document.getElementById('nof'), go = document.getElementById('nof-go'), msg = document.getElementById('nof-msg');
   var fd = new FormData(f);
   fd.set('mode', mode);
-  var files = f.querySelector('input[type=file]').files;
+  var files = window._nofFiles || [];
+  for (var i = 0; i < files.length; i++) fd.append('files', files[i]);
   go.disabled = true;
   msg.textContent = files.length ? 'Saving and uploading ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '...' : 'Saving...';
   api('/orders', { method: 'POST', body: fd, headers: {} })
