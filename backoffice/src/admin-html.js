@@ -388,7 +388,7 @@ function orderSection(title, mode, list, heads, middle, emptyText) {
   html += '<div class="scroll side-' + mode + '"><table><tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
   list.forEach(function (o) {
     html += '<tr class="row" onclick="location.hash=\'#/order/' + o.id + '\'">' +
-      '<td><b>' + esc(o.ref) + '</b></td><td>' + esc(o.customer_name) +
+      '<td><b>' + esc(o.ref) + '</b>' + (o.source === 'whatsapp' ? ' <span title="Continued on WhatsApp" style="color:#16a34a;font-size:12px;font-weight:700">WA</span>' : '') + '</td><td>' + esc(o.customer_name) +
       (o.customer_company ? '<div class="co">' + esc(o.customer_company) + '</div>' : '') +
       '<div class="muted">' + esc(shownEmail(o.customer_email)) + '</div></td>' +
       middle(o).map(function (c) { return '<td>' + c + '</td>'; }).join('') +
@@ -451,7 +451,7 @@ function orderDetail(id) {
     var html = '<div class="head"><div><h1>' + esc(o.ref) + ' ' + pill(o.status) + '</h1>' +
       '<p class="sub"><span class="dot ' + (o.mode === 'dev' ? 'dev' : 'print') + '"></span><b>' + (o.mode === 'dev' ? 'Web &amp; app dev' : '3D printing') + '</b> &middot; ' +
       esc(o.customer_name) + (o.customer_company ? ' (' + esc(o.customer_company) + ')' : '') + ' &middot; ' + ago(o.created_at) +
-      (o.source === 'counter' ? ' &middot; added by hand' : '') + '</p></div>' +
+      (o.source === 'counter' ? ' &middot; added by hand' : o.source === 'whatsapp' ? ' &middot; <b style="color:#16a34a">continued on WhatsApp</b>' : '') + '</p></div>' +
       '<div class="bar" style="margin:0"><button onclick="moveOrderSide(' + o.id + ',\'' + (o.mode === 'dev' ? 'print' : 'dev') + '\')">' +
       (o.mode === 'dev' ? 'Move to 3D printing' : 'Move to Web &amp; app dev') + '</button>' +
       '<button class="danger" onclick="deleteOrder(' + o.id + ',\'' + esc(o.ref) + '\')">Delete order</button></div></div>' +

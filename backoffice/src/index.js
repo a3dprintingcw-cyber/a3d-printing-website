@@ -163,10 +163,20 @@ async function handleQuoteRequest(request, env, ctx) {
     fields = await request.json().catch(() => ({}));
   }
 
-  const email = (fields.email || '').trim();
-  if (!fields.name || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+  // A customer who taps "WhatsApp instead" carries on in the chat, so only a
+  // name is needed: the email may be blank, and then a placeholder keys them.
+  const viaWhatsapp = fields.source === 'whatsapp';
+  let email = (fields.email || '').trim();
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+  if (!String(fields.name || '').trim() || (!viaWhatsapp && !emailOk)) {
     return bad('A name and a valid email address are required.');
   }
+  if (viaWhatsapp && !emailOk) {
+    const slug = String(fields.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'customer';
+    const digits = String(fields.phone || '').replace(/\D/g, '').slice(-10);
+    email = 'whatsapp+' + slug + (digits ? '-' + digits : '') + PLACEHOLDER_DOMAIN;
+  }
+  fields.email = email;
   // Spam trap. Only the new, meaningless field name counts: the old one,
   // company_website, was filled in by browser autofill next to the Company
   // field and real customers were silently dropped as spam.
@@ -192,7 +202,7 @@ async function handleQuoteRequest(request, env, ctx) {
     fields.project_type || null,
     fields.timeline || null,
     fields.notes || fields.description || null,
-    fields.source || 'website',
+    viaWhatsapp ? 'whatsapp' : 'website',
   ).first();
 
   const ref = `A3D-${String(order.id).padStart(4, '0')}`;
@@ -212,7 +222,7 @@ async function handleQuoteRequest(request, env, ctx) {
   }
 
   await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
-    .bind(order.id, 'status', 'Request received from the website').run();
+    .bind(order.id, 'status', viaWhatsapp ? 'Request received from the website, customer carried on in WhatsApp' : 'Request received from the website').run();
 
   ctx.waitUntil(alertAdmin(env, `New request ${ref} from ${customer.name}`, newOrderAlert(order, customer, files)));
   ctx.waitUntil(push(env, newOrderPush(order, customer, files)));

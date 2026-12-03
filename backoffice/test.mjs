@@ -177,6 +177,37 @@ await t('the company name is optional and kept once given', async () => {
   assert(row.company === 'Papagayo Hotel', 'a second request without a company wiped it: ' + row.company);
 });
 
+await t('a WhatsApp tap saves the order with just a name, file included, marked WhatsApp', async () => {
+  const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
+    multipart({ name: 'Maria Wa', phone: '+599 9 123 4567', material: 'PETG', quantity: '3', source: 'whatsapp' },
+      { name: 'bracket.stl', type: 'model/stl', content: 'solid x\nendsolid x\n' }));
+  const j = await r.json();
+  assert(r.status === 200 && /^A3D-\d{4}$/.test(j.ref), 'not saved: ' + JSON.stringify(j));
+  const o = await db.prepare('SELECT o.source, c.email, (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) n FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.ref = ?').bind(j.ref).first();
+  assert(o.source === 'whatsapp', 'source ' + o.source);
+  assert(o.email.endsWith('@a3d.local') && o.email.includes('maria-wa') && o.email.includes('91234567'), 'placeholder ' + o.email);
+  assert(o.n === 1, 'file missing');
+});
+
+await t('a WhatsApp tap with a real email keeps that email', async () => {
+  const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
+    multipart({ name: 'Ken', email: 'ken@example.com', source: 'whatsapp' }));
+  const j = await r.json();
+  const o = await db.prepare('SELECT c.email FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.ref = ?').bind(j.ref).first();
+  assert(o.email === 'ken@example.com', o.email);
+});
+
+await t('a normal website order still needs an email, and WhatsApp still needs a name', async () => {
+  const a = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'No Mail' }));
+  assert(a.status === 400, 'website order without email accepted');
+  const b = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: '  ', source: 'whatsapp' }));
+  assert(b.status === 400, 'whatsapp order without a name accepted');
+  const c = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'Sneaky', email: 'x@example.com', source: 'counter' }));
+  const cj = await c.json();
+  const o = await db.prepare('SELECT source FROM orders WHERE ref = ?').bind(cj.ref).first();
+  assert(o.source === 'website', 'source could be faked: ' + o.source);
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);

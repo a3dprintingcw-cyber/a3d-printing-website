@@ -342,27 +342,72 @@
   }
 
 
-  /* ---------------- Wire up quick-quote WhatsApp text from print form fields ---------------- */
-  function initQuickQuoteSync() {
-    var btn = document.getElementById("whatsapp-quote-btn");
-    if (!btn) return;
-    btn.addEventListener("click", function (e) {
-      if (!cfg.whatsappNumber) return; // handled by generic disabled-click alert
-      e.preventDefault();
-      var form = document.getElementById("quote-form-print");
-      var get = function (name) {
-        var el = form.querySelector('[name="' + name + '"]');
-        return el ? el.value : "";
-      };
-      var lines = [
-        "Hi A3D Printing! I'd like a quote:",
-        get("name") ? "Name: " + get("name") : "",
-        get("material") ? "Material: " + get("material") : "",
-        get("quantity") ? "Quantity: " + get("quantity") : "",
-        get("notes") ? "Details: " + get("notes") : "",
-        "(I'll send my STL/photo file here on WhatsApp.)",
-      ].filter(Boolean).join("\n");
-      window.open(buildWhatsAppLink(lines), "_blank", "noopener");
+  /* ---------------- WhatsApp buttons on the forms: save the order first ----------------
+     Tapping "WhatsApp instead" used to open a chat and nothing else, so those
+     orders never reached the back office. Now the form is sent to the back
+     office first (with any uploaded file, marked as a WhatsApp order), and the
+     chat opens with the order number in the message. If saving fails, the
+     chat still opens: a customer is never stuck. */
+  function initWhatsappSave() {
+    var MAX_FILE = 45 * 1024 * 1024;
+    [["quote-form-print", "Hi A3D Printing! I'd like a quote:"], ["quote-form-dev", "Hi! I'd like to talk about a website/app project:"]].forEach(function (pair) {
+      var form = document.getElementById(pair[0]);
+      if (!form) return;
+      var card = form.closest(".form-card") || form.parentNode;
+      var btn = card.querySelector(".btn-whatsapp");
+      if (!btn) return;
+      var isDev = pair[0].indexOf("dev") !== -1;
+      var status = form.querySelector(".form-status");
+      btn.addEventListener("click", function (e) {
+        if (!cfg.whatsappNumber) return; // handled by the generic disabled-click alert
+        e.preventDefault();
+        var get = function (name) { var el = form.querySelector('[name="' + name + '"]'); return el ? String(el.value || "").trim() : ""; };
+        var nameEl = form.querySelector('[name="name"]');
+        if (!get("name")) {
+          if (status) { status.className = "form-status err"; status.textContent = "Type your name first, so we can match your WhatsApp chat to your order."; }
+          if (nameEl) nameEl.focus();
+          return;
+        }
+        var data = new FormData(form);
+        data.set("source", "whatsapp");
+        data.set("mode", isDev ? "dev" : "print");
+        var file = null;
+        data.forEach(function (v) { if (!file && v && typeof v === "object" && v.size > 0) file = v; });
+        if (file && file.size > MAX_FILE) { data.delete("attachment"); file = null; } // too big to upload: they send it in the chat
+
+        // Open the chat window now, while we still have the tap: phones block
+        // windows opened after waiting on the network.
+        var win = null;
+        try { win = window.open("", "_blank"); } catch (err) {}
+        var label = btn.innerHTML;
+        btn.innerHTML = "Saving your order...";
+        btn.classList.add("is-busy");
+
+        var finish = function (ref) {
+          var lines = [
+            pair[1],
+            ref ? "Order: " + ref : "",
+            "Name: " + get("name"),
+            isDev ? (get("project_type") ? "Project: " + get("project_type") : "") : (get("material") ? "Material: " + get("material") : ""),
+            !isDev && get("quantity") ? "Quantity: " + get("quantity") : "",
+            !isDev && get("color") ? "Colour: " + get("color") : "",
+            get("notes") || get("description") ? "Details: " + (get("notes") || get("description")) : "",
+            isDev ? "" : (file ? "(My file is uploaded with the order.)" : "(I'll send my STL/photo here.)"),
+          ].filter(Boolean).join("\n");
+          var link = buildWhatsAppLink(lines);
+          btn.innerHTML = label;
+          btn.classList.remove("is-busy");
+          if (win && !win.closed) win.location.href = link; else window.location.href = link;
+        };
+
+        if (!cfg.apiBase) { finish(""); return; }
+        var ctrl = "AbortController" in window ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 9000);
+        fetch(cfg.apiBase + "/quote-request", { method: "POST", body: data, signal: ctrl ? ctrl.signal : undefined })
+          .then(function (res) { return res.json().catch(function () { return {}; }); })
+          .then(function (json) { clearTimeout(timer); finish(json && json.ref && json.ref !== "ignored" ? json.ref : ""); })
+          .catch(function () { clearTimeout(timer); finish(""); });
+      });
     });
   }
 
@@ -501,7 +546,7 @@
     initFileDrop("file-drop-print", "file-input-print", "file-list-print");
     initForm("quote-form-print");
     initForm("quote-form-dev");
-    initQuickQuoteSync();
+    initWhatsappSave();
     initLivePrices();
     initQuoteFab();
     initReveal();
