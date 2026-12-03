@@ -6,6 +6,7 @@ import { push, newOrderPush, ntfyTopic, createTopic, clearTopic } from './notify
 import { createPayment, fetchStatus, isMock } from './sentoo.js';
 import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchangeCode, GMAIL_SCOPES } from './gmail.js';
 import { getSetting, setSetting } from './settings.js';
+import { ASSISTANT, assistantKeyOk } from './assistant.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
 
@@ -20,12 +21,16 @@ const json = (data, status = 200, extra = {}) =>
 
 const bad = (msg, status = 400) => json({ error: msg }, status);
 
-// Who is asking: a Cloudflare Access login while that still exists, or a PIN session.
+// Who is asking: a Cloudflare Access login while that still exists, a PIN
+// session, or Claude's inbox runner (GitHub signed token, see assistant.js).
 async function whoIs(request, env) {
   const viaAccess = await identify(request, env).catch(() => null);
   if (viaAccess) return viaAccess;
+  if (await assistantKeyOk(request, env)) return ASSISTANT;
   return (await pinSession(request, env).catch(() => false)) ? env.ADMIN_EMAIL : null;
 }
+
+
 
 function corsHeaders(env, request) {
   const origin = request.headers.get('Origin') || '';
@@ -929,15 +934,15 @@ export async function adminRoutes(request, env, url, email) {
     const mode = body.mode === 'dev' ? 'dev' : 'print';
     const order = await env.DB.prepare(
       `INSERT INTO orders (ref, customer_id, mode, material, colour, quantity, project_type, notes, source, due_date, price_cents)
-       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, 'counter', ?, ?) RETURNING *`,
+       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
     ).bind(customer.id, mode, body.material || null, body.colour || null, body.quantity || null,
       mode === 'dev' ? (String(body.project_type || '').trim() || null) : null, body.notes || null,
-      body.due_date || null, priceCents).first();
+      body.source === 'whatsapp' ? 'whatsapp' : 'counter', body.due_date || null, priceCents).first();
     const ref = `A3D-${String(order.id).padStart(4, '0')}`;
     await env.DB.prepare('UPDATE orders SET ref = ? WHERE id = ?').bind(ref, order.id).run();
     order.ref = ref;
     await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
-      .bind(order.id, 'note', 'Added by hand in the back office').run();
+      .bind(order.id, 'note', email === ASSISTANT ? 'Added by Claude from a WhatsApp order' : 'Added by hand in the back office').run();
     let saved = [];
     try {
       saved = await saveOrderFiles(env, order, uploads);
@@ -961,7 +966,7 @@ export async function adminRoutes(request, env, url, email) {
     }
     if (!saved.length) return bad('No files were sent.');
     await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
-      .bind(order.id, 'note', `Added ${saved.length} file${saved.length === 1 ? '' : 's'}: ${saved.map((f) => f.filename).join(', ')}`).run();
+      .bind(order.id, 'note', `${email === ASSISTANT ? 'Claude added' : 'Added'} ${saved.length} file${saved.length === 1 ? '' : 's'}: ${saved.map((f) => f.filename).join(', ')}`).run();
     return json({ ok: true, files: saved.length });
   }
 

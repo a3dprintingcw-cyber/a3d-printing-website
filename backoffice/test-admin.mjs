@@ -858,6 +858,17 @@ await t('the back office has the to-do page, the new order form, and to-do on th
   }
 });
 
+
+await t('a WhatsApp order added through the API is tagged WhatsApp, a normal one stays counter', async () => {
+  const r = await A('/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Coaster Client', phone: '+599 9 0000000', quantity: '25', notes: '25 coasters', source: 'whatsapp' }) });
+  const j = await r.json();
+  const o = await db.prepare('SELECT source FROM orders WHERE ref = ?').bind(j.ref).first();
+  assert(o.source === 'whatsapp', o.source);
+  const r2 = await A('/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Walk In', source: 'website' }) });
+  const o2 = await db.prepare('SELECT source FROM orders WHERE ref = ?').bind((await r2.json()).ref).first();
+  assert(o2.source === 'counter', o2.source);
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);
