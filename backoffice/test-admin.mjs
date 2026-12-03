@@ -678,7 +678,7 @@ await t('before a PIN exists, sign-in says so and refuses', async () => {
 });
 
 await t('weak or malformed PINs are refused', async () => {
-  for (const pin of ['123456', '111111', '12345', 'abcdef', '9876543']) {
+  for (const pin of ['123456', '111111', '123', 'abcdef', '9876543', '1234', '2024']) {
     const r = await A('/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) });
     assert(r.status === 400, pin + ' was accepted');
   }

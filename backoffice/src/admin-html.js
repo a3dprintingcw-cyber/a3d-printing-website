@@ -1154,7 +1154,7 @@ function settings() {
     html += pin.configured
       ? '<p>Set. Each phone or computer stays signed in for 30 days. Changing the PIN signs every other device out.</p>'
       : '<p style="color:var(--warn)"><b>No PIN yet.</b> Set one now, then the Cloudflare login can be removed.</p>';
-    html += '<div class="form"><label>' + (pin.configured ? 'New PIN' : 'PIN') + ' (6 to 12 digits)<input id="pin1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password"></label>' +
+    html += '<div class="form"><label>' + (pin.configured ? 'New PIN' : 'PIN') + ' (4 to 12 digits)<input id="pin1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password"></label>' +
       '<label>Type it again<input id="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password"></label></div>' +
       '<p><button class="primary" onclick="savePin()">' + (pin.configured ? 'Change PIN' : 'Set PIN') + '</button> ' +
       (pin.viaPin ? '<button class="ghost" onclick="signOut()">Sign out of this device</button>' : '') + '</p>';

@@ -7,7 +7,7 @@
 //   - Wrong PINs are counted per network: 5 wrong in 15 minutes locks that
 //     network out for 15 minutes. On top of that, 20 wrong across everyone in
 //     an hour locks sign-in for all, so nobody can spread guesses over many
-//     networks. A 6 digit PIN at that pace takes years to guess.
+//     networks. Devices already signed in keep working through a lock.
 //   - The signing secret is made by the server on first use and kept in D1,
 //     so nothing has to be typed into the Cloudflare dashboard.
 //   - Cloudflare Access is still accepted while it exists, so the switch over
@@ -19,7 +19,7 @@ export const COOKIE = 'a3d_session';
 const SESSION_DAYS = 30;
 const ITERATIONS = 100000; // the most Workers' PBKDF2 allows
 const PER_NETWORK = { max: 5, windowSec: 15 * 60 };
-const EVERYONE = { max: 20, windowSec: 60 * 60 };
+const EVERYONE = { max: 10, windowSec: 60 * 60 }; // tight on purpose: PINs may be 4 digits
 
 const enc = (s) => new TextEncoder().encode(s);
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -66,7 +66,7 @@ async function hashPin(pin, salt, iterations = ITERATIONS) {
 }
 
 export function validPin(pin) {
-  return /^\d{6,12}$/.test(String(pin || ''));
+  return /^\d{4,12}$/.test(String(pin || ''));
 }
 
 export async function pinConfigured(env) {
@@ -75,8 +75,8 @@ export async function pinConfigured(env) {
 
 /** Saves a new PIN. Every device that was signed in has to sign in again. */
 export async function setPin(env, pin) {
-  if (!validPin(pin)) throw new Error('Use 6 to 12 digits.');
-  if (/^(\d)\1+$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin)) {
+  if (!validPin(pin)) throw new Error('Use 4 to 12 digits.');
+  if (/^(\d)\1+$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin) || /^(19|20)\d\d$/.test(pin)) {
     throw new Error('Pick a PIN that is not all the same digit or a simple run like 123456.');
   }
   const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
