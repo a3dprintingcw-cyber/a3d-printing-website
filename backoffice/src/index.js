@@ -7,6 +7,7 @@ import { createPayment, fetchStatus, isMock } from './sentoo.js';
 import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchangeCode, GMAIL_SCOPES } from './gmail.js';
 import { getSetting, setSetting } from './settings.js';
 import { ASSISTANT, assistantKeyOk } from './assistant.js';
+import { buildBrief, maybeSendBrief, localParts } from './brief.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
 
@@ -513,6 +514,22 @@ async function handleSentooWebhook(request, env) {
   return json({ ok: true, status });
 }
 
+/** Everything that still needs doing, soonest first. Shared by the to-do list and the morning brief. */
+async function todoRows(env) {
+  await ensureDueColumn(env);
+  const rows = await env.DB.prepare(
+      `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
+              o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
+              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
+       FROM orders o JOIN customers c ON c.id = o.customer_id
+       WHERE o.status IN ('new','quoted','approved','printing','ready')
+          OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
+       ORDER BY o.due_date IS NULL, o.due_date, o.created_at
+       LIMIT 300`,
+    ).all();
+  return rows.results;
+}
+
 // ----------------------------------------------------------------- admin API
 
 export async function adminRoutes(request, env, url, email) {
@@ -598,18 +615,24 @@ export async function adminRoutes(request, env, url, email) {
 
   // The to-do list: everything that still needs doing, soonest first, then
   // what is printed and waiting to be picked up.
+  if (p === '/brief' && method === 'GET') {
+    const today = localParts(Date.now()).day;
+    return json({ today, brief: buildBrief(await todoRows(env), today), off: (await getSetting(env, 'brief_off')) === '1' });
+  }
+  if (p === '/brief' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if ('off' in body) await setSetting(env, 'brief_off', body.off ? '1' : null);
+    if (body.send_now) {
+      const today = localParts(Date.now()).day;
+      const brief = buildBrief(await todoRows(env), today);
+      const sent = brief ? await notifyDevices(env, { title: brief.title, body: brief.body, url: '/admin' }) : 0;
+      return json({ ok: true, brief, devices: sent });
+    }
+    return json({ ok: true, off: (await getSetting(env, 'brief_off')) === '1' });
+  }
+
   if (p === '/todo' && method === 'GET') {
-    const rows = await env.DB.prepare(
-      `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
-              o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
-              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
-       FROM orders o JOIN customers c ON c.id = o.customer_id
-       WHERE o.status IN ('new','quoted','approved','printing','ready')
-          OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
-       ORDER BY o.due_date IS NULL, o.due_date, o.created_at
-       LIMIT 300`,
-    ).all();
-    return json({ orders: rows.results });
+    return json({ orders: await todoRows(env) });
   }
 
   if (p === '/me') {
@@ -1425,6 +1448,10 @@ export default {
   // are still waiting on. Whichever arrives first wins; applying a status
   // twice is a no-op.
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(maybeSendBrief(env, Date.now(), {
+      loadRows: () => todoRows(env),
+      notify: (m) => notifyDevices(env, m),
+    }).catch((err) => console.log('brief failed', err.message)));
     ctx.waitUntil((async () => {
       const pending = await env.DB.prepare(
         `SELECT * FROM quotes

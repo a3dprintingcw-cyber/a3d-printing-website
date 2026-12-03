@@ -42,6 +42,7 @@ jobs:
           node test.mjs
           node test-admin.mjs
           node test-qbo.mjs
+          node test-brief.mjs
 
       - name: Deploy
         run: npx wrangler deploy
