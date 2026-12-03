@@ -189,6 +189,17 @@ await t('a WhatsApp tap saves the order with just a name, file included, marked 
   assert(o.n === 1, 'file missing');
 });
 
+await t('the order choice is saved on the first line of the notes', async () => {
+  const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
+    multipart({ name: 'Wash Co', email: 'wash2@example.com', product: 'Keychains', quantity: '25', material: 'TPU (flexible)', notes: 'Our logo, 5 cm' }));
+  const j = await r.json();
+  const o = await db.prepare('SELECT notes FROM orders WHERE ref = ?').bind(j.ref).first();
+  assert(o.notes === 'Order: Keychains\nOur logo, 5 cm', JSON.stringify(o.notes));
+  const bare = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
+    multipart({ name: 'Wash Co', email: 'wash2@example.com', product: 'Keychains', notes: '' }));
+  assert(bare.status === 400, 'a choice without a description was accepted');
+});
+
 await t('a website order must say what the customer wants', async () => {
   const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'Car Wash', email: 'wash@example.com', notes: '  ' }));
   const j = await r.json();

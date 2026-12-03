@@ -388,6 +388,7 @@
             pair[1],
             ref ? "Order: " + ref : "",
             "Name: " + get("name"),
+            !isDev && form.querySelector('[name="product"]:checked') ? "I'd like: " + form.querySelector('[name="product"]:checked').value : "",
             isDev ? (get("project_type") ? "Project: " + get("project_type") : "") : (get("material") ? "Material: " + get("material") : ""),
             !isDev && get("quantity") ? "Quantity: " + get("quantity") : "",
             !isDev && get("color") ? "Colour: " + get("color") : "",

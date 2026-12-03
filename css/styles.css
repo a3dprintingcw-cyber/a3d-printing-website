@@ -967,3 +967,13 @@ body[data-mode="print"] .hero .container { width: 100%; }
 .site-meta span { color: var(--ink-soft); font-size: 14.5px; }
 .site-meta em { font-style: normal; font-weight: 700; color: var(--blue); margin-top: 6px; font-size: 14px; }
 @media (max-width: 720px) { .site-grid { grid-template-columns: 1fr; gap: 16px; } }
+
+/* ---------- quote form: what would you like to order? ---------- */
+.label-like { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+.product-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-opt { position: relative; cursor: pointer; }
+.chip-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-opt span { display: inline-block; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--paper); color: var(--ink); font-size: 14px; font-weight: 600; transition: background .15s, border-color .15s, color .15s; }
+.chip-opt:hover span { border-color: var(--blue); }
+.chip-opt input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+.chip-opt input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }

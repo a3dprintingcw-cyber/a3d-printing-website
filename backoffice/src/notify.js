@@ -52,7 +52,7 @@ function asciiHeader(s) {
 export function newOrderPush(order, customer, files) {
   const what = order.mode === 'dev'
     ? (order.project_type || 'Web / app project')
-    : [order.quantity ? `${order.quantity}x` : '', order.material || '', order.colour || ''].filter(Boolean).join(' ') || '3D print';
+    : [order.quantity ? `${order.quantity}x` : '', (String(order.notes || '').match(/^Order: ([^\n]+)/) || [])[1] || '', order.material || '', order.colour || ''].filter(Boolean).join(' ') || '3D print';
   return {
     title: order.source === 'whatsapp' ? `New WhatsApp order ${order.ref}` : `New order ${order.ref}`,
     message: `${customer.name}${customer.company ? ' (' + customer.company + ')' : ''}\n${what}\n` +

@@ -178,7 +178,14 @@ async function handleQuoteRequest(request, env, ctx) {
   }
   // Every website order has to say what the customer wants. WhatsApp orders
   // explain themselves in the chat, so they may leave it out.
-  const wants = String(fields.notes || fields.description || '').trim();
+  // The quote form's "What would you like to order?" choice goes on the first
+  // line of the notes, so it shows everywhere notes already show.
+  const product = String(fields.product || '').trim().slice(0, 60);
+  if (product) {
+    const rest = String(fields.notes || '').trim();
+    fields.notes = 'Order: ' + product + (rest ? '\n' + rest : '');
+  }
+  const wants = String(fields.notes || fields.description || '').trim().replace(/^Order: [^\n]*\n?/, '');
   if (!viaWhatsapp && wants.length < 5) {
     return bad('Please tell us what you want us to make.');
   }

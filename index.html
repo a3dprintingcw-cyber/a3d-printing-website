@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 <meta name="theme-color" content="#1e5fd6">
-<link rel="stylesheet" href="css/styles.css?v=20261126g">
+<link rel="stylesheet" href="css/styles.css?v=20261203a">
 </head>
 <body data-mode="print">
 
@@ -458,8 +458,22 @@
                 </div>
               </div>
               <div class="field">
-                <label for="p-notes">What do you want us to make?</label>
-                <textarea id="p-notes" name="notes" required minlength="10" rows="4" placeholder="e.g. 50 keychains with our car wash logo, about 5 cm wide, by next Friday. Or: a replacement clip for my car door, photo attached."></textarea>
+                <span class="label-like">What would you like to order?</span>
+                <div class="product-chips" role="radiogroup" aria-label="What would you like to order?">
+                  <label class="chip-opt"><input type="radio" name="product" value="Keychains" required><span>Keychains</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Coasters" required><span>Coasters</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Phone stand" required><span>Phone stand</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Sign or logo" required><span>Sign or logo</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Trophy or award" required><span>Trophy or award</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Car part" required><span>Car part</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Replacement part" required><span>Replacement part</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Printer repair" required><span>Printer repair</span></label>
+                  <label class="chip-opt"><input type="radio" name="product" value="Something else" required><span>Something else</span></label>
+                </div>
+              </div>
+              <div class="field">
+                <label for="p-notes">Describe it</label>
+                <textarea id="p-notes" name="notes" required minlength="10" rows="4" placeholder="e.g. 50 keychains with our car wash logo, about 5 cm wide, by next Friday."></textarea>
               </div>
               <div class="field">
                 <label for="p-company">Company name <span class="hint">optional</span></label>
@@ -747,7 +761,7 @@
 </footer>
 
 <script src="js/config.js?v=20261126c"></script>
-<script src="js/main.js?v=20261203b"></script>
+<script src="js/main.js?v=20261203c"></script>
 <script src="js/pages.js?v=20261126f"></script>
 </body>
 </html>
