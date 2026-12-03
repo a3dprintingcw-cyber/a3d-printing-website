@@ -458,6 +458,10 @@
                 </div>
               </div>
               <div class="field">
+                <label for="p-notes">What do you want us to make?</label>
+                <textarea id="p-notes" name="notes" required minlength="10" rows="4" placeholder="e.g. 50 keychains with our car wash logo, about 5 cm wide, by next Friday. Or: a replacement clip for my car door, photo attached."></textarea>
+              </div>
+              <div class="field">
                 <label for="p-company">Company name <span class="hint">optional</span></label>
                 <input type="text" id="p-company" name="company" autocomplete="organization" maxlength="120">
               </div>
@@ -499,11 +503,6 @@
                   <input type="file" id="file-input-print" name="attachment" accept=".stl,.obj,.3mf,.step,.stp,.png,.jpg,.jpeg,.pdf" style="display:none">
                 </div>
                 <div id="file-list-print"></div>
-              </div>
-
-              <div class="field">
-                <label for="p-notes">Tell us about the project <span class="hint">size, use case, deadline…</span></label>
-                <textarea id="p-notes" name="notes"></textarea>
               </div>
 
               <button type="submit" class="btn btn-primary btn-block">Send quote request</button>
@@ -586,8 +585,8 @@
                 </div>
               </div>
               <div class="field">
-                <label for="d-desc">Describe the project</label>
-                <textarea id="d-desc" name="description" placeholder="What are you trying to build, and for whom?"></textarea>
+                <label for="d-desc">What do you want us to build?</label>
+                <textarea id="d-desc" name="description" required minlength="10" rows="4" placeholder="What are you trying to build, and for whom? e.g. a booking website for my car wash, with prices and opening hours."></textarea>
               </div>
               <button type="submit" class="btn btn-primary btn-block">Send project details</button>
               <div class="form-status" role="status"></div>
@@ -748,7 +747,7 @@
 </footer>
 
 <script src="js/config.js?v=20261126c"></script>
-<script src="js/main.js?v=20261203a"></script>
+<script src="js/main.js?v=20261203b"></script>
 <script src="js/pages.js?v=20261126f"></script>
 </body>
 </html>

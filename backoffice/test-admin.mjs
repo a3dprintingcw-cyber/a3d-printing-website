@@ -759,7 +759,7 @@ await t('a device can turn notifications on, gets its message, and only its own'
 await t('a new order from the website leaves a notification for the device', async () => {
   const r = await pub.dispatchFetch('https://app.a3dprinting.com/api/quote-request', {
     method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=zz' },
-    body: '--zz\r\nContent-Disposition: form-data; name="name"\r\n\r\nPush Test\r\n--zz\r\nContent-Disposition: form-data; name="email"\r\n\r\np@example.com\r\n--zz\r\nContent-Disposition: form-data; name="material"\r\n\r\nPLA\r\n--zz--\r\n',
+    body: '--zz\r\nContent-Disposition: form-data; name="name"\r\n\r\nPush Test\r\n--zz\r\nContent-Disposition: form-data; name="email"\r\n\r\np@example.com\r\n--zz\r\nContent-Disposition: form-data; name="material"\r\n\r\nPLA\r\n--zz\r\nContent-Disposition: form-data; name="notes"\r\n\r\n10 coasters\r\n--zz--\r\n',
   });
   const { ref } = await r.json();
   assert(ref && ref.startsWith('A3D-'), 'no order ref');

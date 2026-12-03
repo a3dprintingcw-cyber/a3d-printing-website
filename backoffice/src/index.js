@@ -163,6 +163,11 @@ async function handleQuoteRequest(request, env, ctx) {
     fields = await request.json().catch(() => ({}));
   }
 
+  // Spam trap. Only the new, meaningless field name counts: the old one,
+  // company_website, was filled in by browser autofill next to the Company
+  // field and real customers were silently dropped as spam.
+  if (fields.a3d_trap) return json({ ok: true, ref: 'ignored' });
+
   // A customer who taps "WhatsApp instead" carries on in the chat, so only a
   // name is needed: the email may be blank, and then a placeholder keys them.
   const viaWhatsapp = fields.source === 'whatsapp';
@@ -171,16 +176,18 @@ async function handleQuoteRequest(request, env, ctx) {
   if (!String(fields.name || '').trim() || (!viaWhatsapp && !emailOk)) {
     return bad('A name and a valid email address are required.');
   }
+  // Every website order has to say what the customer wants. WhatsApp orders
+  // explain themselves in the chat, so they may leave it out.
+  const wants = String(fields.notes || fields.description || '').trim();
+  if (!viaWhatsapp && wants.length < 5) {
+    return bad('Please tell us what you want us to make.');
+  }
   if (viaWhatsapp && !emailOk) {
     const slug = String(fields.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'customer';
     const digits = String(fields.phone || '').replace(/\D/g, '').slice(-10);
     email = 'whatsapp+' + slug + (digits ? '-' + digits : '') + PLACEHOLDER_DOMAIN;
   }
   fields.email = email;
-  // Spam trap. Only the new, meaningless field name counts: the old one,
-  // company_website, was filled in by browser autofill next to the Company
-  // field and real customers were silently dropped as spam.
-  if (fields.a3d_trap) return json({ ok: true, ref: 'ignored' });
 
   const mode = fields.mode === 'dev' ? 'dev' : 'print';
   const maxBytes = Number(env.MAX_UPLOAD_MB || 50) * 1024 * 1024;

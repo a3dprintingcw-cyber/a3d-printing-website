@@ -116,14 +116,14 @@ await t('honeypot submissions are swallowed', async () => {
 // customer's company, and the request was dropped as spam. It must go through.
 await t('an autofilled old trap field no longer drops a real request', async () => {
   const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
-    multipart({ name: 'Real Person', email: 'real@svb.cw', company: 'SVB', company_website: 'SVB' }));
+    multipart({ name: 'Real Person', email: 'real@svb.cw', company: 'SVB', company_website: 'SVB', notes: '25 keychains' }));
   const j = await r.json();
   assert(r.status === 200 && /^A3D-\d{4}$/.test(j.ref), 'a real request was dropped: ' + JSON.stringify(j));
 });
 
 await t('forbidden file types are refused', async () => {
   const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
-    multipart({ name: 'X', email: 'x@y.com' }, { name: 'payload.exe', type: 'application/x-msdownload', content: 'MZ' }));
+    multipart({ name: 'X', email: 'x@y.com', notes: 'a part please' }, { name: 'payload.exe', type: 'application/x-msdownload', content: 'MZ' }));
   assert(r.status === 400, 'status ' + r.status);
 });
 
@@ -189,6 +189,12 @@ await t('a WhatsApp tap saves the order with just a name, file included, marked 
   assert(o.n === 1, 'file missing');
 });
 
+await t('a website order must say what the customer wants', async () => {
+  const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'Car Wash', email: 'wash@example.com', notes: '  ' }));
+  const j = await r.json();
+  assert(r.status === 400 && /what you want/.test(j.error), JSON.stringify(j));
+});
+
 await t('a WhatsApp tap with a real email keeps that email', async () => {
   const r = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request',
     multipart({ name: 'Ken', email: 'ken@example.com', source: 'whatsapp' }));
@@ -202,7 +208,7 @@ await t('a normal website order still needs an email, and WhatsApp still needs a
   assert(a.status === 400, 'website order without email accepted');
   const b = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: '  ', source: 'whatsapp' }));
   assert(b.status === 400, 'whatsapp order without a name accepted');
-  const c = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'Sneaky', email: 'x@example.com', source: 'counter' }));
+  const c = await mf.dispatchFetch('https://a3dprinting.com/api/quote-request', multipart({ name: 'Sneaky', email: 'x@example.com', notes: 'a sign please', source: 'counter' }));
   const cj = await c.json();
   const o = await db.prepare('SELECT source FROM orders WHERE ref = ?').bind(cj.ref).first();
   assert(o.source === 'website', 'source could be faked: ' + o.source);
