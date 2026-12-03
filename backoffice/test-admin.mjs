@@ -835,6 +835,23 @@ await t('the to-do list shows open orders soonest first, and follows printed, do
   assert(d2.order.due_date === null, 'date not cleared');
 });
 
+await t('an agreed price can be set without a quote, in any normal way of writing it', async () => {
+  const j = await (await A('/orders', mpFiles({ name: 'Price Pat', product: 'Keychains', price: '1,250.50', due_date: today }))).json();
+  let d = await (await A('/orders/' + j.id)).json();
+  assert(d.order.price_cents === 125050, 'price ' + d.order.price_cents);
+  const set = (price) => A('/orders/' + j.id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ price }) });
+  for (const [input, cents] of [['50', 5000], ['XCG 75,5', 7550], ['1.250,00', 125000], ['', null]]) {
+    const r = await set(input);
+    assert(r.status === 200, input + ' refused');
+    d = await (await A('/orders/' + j.id)).json();
+    assert(d.order.price_cents === cents, input + ' -> ' + d.order.price_cents);
+  }
+  assert((await set('fifty')).status === 400, 'nonsense accepted');
+  await set('40');
+  const td = await (await A('/todo')).json();
+  assert(td.orders.find((o) => o.id === j.id).price_cents === 4000, 'to-do has no price');
+});
+
 await t('the back office has the to-do page, the new order form, and to-do on the main page', async () => {
   for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'id="nof-drop"', 'function renderNofFiles']) {
     assert(ADMIN_HTML.includes(needle), 'missing ' + needle);

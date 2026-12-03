@@ -504,7 +504,8 @@ function todoCard(o) {
   var finished = o.status === 'ready' || o.status === 'delivered';
   var due = o.status === 'ready' ? { text: 'Ready', cls: '' } : o.status === 'delivered' ? { text: 'Done', cls: '' } : dueLabel(o.due_date);
   var cls = finished ? '' : due.cls;
-  var pay = o.payment === 'full' ? '<span class="tag full">PAID</span>' : o.payment === 'half' ? '<span class="tag half">HALF PAID</span>' : '';
+  var pay = (o.price_cents ? '<span class="tag">' + money(o.price_cents) + '</span>' : '') +
+    (o.payment === 'full' ? '<span class="tag full">PAID</span>' : o.payment === 'half' ? '<span class="tag half">HALF PAID</span>' : '');
   var h = '<div class="todo ' + cls + '"><div class="todo-top"><div>' +
     '<a class="todo-what" href="#/order/' + o.id + '">' + esc(whatOf(o)) + '</a>' +
     '<span class="todo-tags">' + pay + (o.files ? '<span class="tag">' + o.files + ' file' + (o.files === 1 ? '' : 's') + '</span>' : '') +
@@ -585,6 +586,7 @@ function newOrderForm(mode) {
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(1)">Tomorrow</button>' +
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(3)">In 3 days</button>' +
     '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(7)">Next week</button></div>' +
+    '<label>Agreed price <span class="muted">optional, ' + CUR + '</span><input name="price" inputmode="decimal" placeholder="e.g. 50"></label>' +
     '<label>Files <span class="muted">STL, 3MF, photos, anything they sent you</span></label>' +
     '<div class="dropzone" id="nof-drop" tabindex="0" role="button">' +
     '<div class="dz-icon">&#8679;</div><b>Tap to add files</b><span class="muted">or drag them in here</span>' +
@@ -638,7 +640,19 @@ function addFiles(id, input) {
 
 // ----------------------------------------------------------- order detail
 var current = null;
+// The quote lines and the note are only on screen until saved. Anything that
+// redraws this order (a date, a payment, new files) must not wipe them.
+function snapshotDraft() {
+  var rows = [];
+  document.querySelectorAll('#lines tbody tr').forEach(function (r) {
+    var d = r.querySelector('.d'), q = r.querySelector('.q'), u = r.querySelector('.u');
+    if (d && (d.value || (u && u.value))) rows.push({ d: d.value, q: q ? q.value : '1', u: u ? u.value : '' });
+  });
+  var ob = document.getElementById('qob'), note = document.getElementById('note');
+  return { rows: rows, ob: ob ? ob.checked : null, note: note ? note.value : '' };
+}
 function orderDetail(id) {
+  var draft = current && current.order && current.order.id === id && document.getElementById('lines') ? snapshotDraft() : null;
   api('/orders/' + id).then(function (d) {
     current = d;
     var o = d.order;
@@ -675,6 +689,10 @@ function orderDetail(id) {
     }
     html += '<label class="linkish" style="display:inline-block;margin-top:8px;cursor:pointer">+ Add files' +
       '<input type="file" multiple style="display:none" onchange="addFiles(' + o.id + ', this)"></label>';
+    html += '<h2>Agreed price</h2><div class="bar">' +
+      '<input id="oprice" inputmode="decimal" placeholder="' + CUR + ' e.g. 50" value="' + (o.price_cents ? (o.price_cents / 100).toFixed(2) : '') + '" style="max-width:160px">' +
+      '<button onclick="savePrice(' + o.id + ')">Save price</button>' +
+      (o.price_cents ? '<span class="muted">' + payLine(o) + '</span>' : '<span class="muted">No quote needed for a simple deal</span>') + '</div>';
     html += '<h2>Due date &amp; payment</h2><div class="bar">' +
       '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value)" style="max-width:180px">' +
       '<span class="muted">' + esc(dueLabel(o.due_date).text) + '</span></div><div class="bar">' +
@@ -787,7 +805,18 @@ function orderDetail(id) {
     html += '</ul></div></div></div>';
 
     view.innerHTML = html;
-    addLine();
+    if (draft && draft.rows.length) {
+      draft.rows.forEach(function (r) {
+        addLine();
+        var row = document.querySelector('#lines tbody tr:last-child');
+        row.querySelector('.d').value = r.d; row.querySelector('.q').value = r.q; row.querySelector('.u').value = r.u;
+      });
+      if (draft.ob !== null && document.getElementById('qob')) document.getElementById('qob').checked = draft.ob;
+      recalc();
+    } else {
+      addLine();
+    }
+    if (draft && draft.note && document.getElementById('note')) document.getElementById('note').value = draft.note;
     showQboLink(o);
   }).catch(showError);
 }
@@ -972,6 +1001,16 @@ function markPaid(quoteId, orderId) {
   if (how === null) return;
   api('/quotes/' + quoteId + '/paid', { method: 'POST', body: JSON.stringify({ how: how }) })
     .then(function () { orderDetail(orderId); }).catch(showError);
+}
+function payLine(o) {
+  if (!o.price_cents) return '';
+  if (o.payment === 'full') return 'Paid in full';
+  if (o.payment === 'half') return 'Half paid, ' + money(o.price_cents - Math.round(o.price_cents / 2)) + ' still to pay';
+  return money(o.price_cents) + ' to pay';
+}
+function savePrice(id) {
+  api('/orders/' + id, { method: 'POST', body: JSON.stringify({ price: document.getElementById('oprice').value }) })
+    .then(function () { orderDetail(id); }).catch(function (e) { alert(e.message); });
 }
 function payState(id, v) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ payment: v }) })

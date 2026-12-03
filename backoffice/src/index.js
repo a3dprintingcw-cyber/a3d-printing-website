@@ -73,6 +73,8 @@ export async function ensureDueColumn(env) {
     // payment: null (nothing yet), 'half' or 'full'. Kept apart from status,
     // because people pay half up front and the rest on pickup.
     ['payment', 'ALTER TABLE orders ADD COLUMN payment TEXT'],
+    // A price agreed by phone or WhatsApp, without a formal quote. In cents.
+    ['price_cents', 'ALTER TABLE orders ADD COLUMN price_cents INTEGER'],
   ]) {
     if (cols.some((c) => c.name === name)) continue;
     try {
@@ -82,6 +84,16 @@ export async function ensureDueColumn(env) {
     }
   }
   dueColumnReady = true;
+}
+// "50", "50.5", "1,250.00" or "1.250,00" -> cents. Blank -> null. Nonsense -> false.
+function parsePrice(v) {
+  let s = String(v == null ? '' : v).trim().replace(/^(xcg|ang|nafl|f)\s*/i, '');
+  if (!s) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else s = s.replace(/,(?=\d{3}\b)/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return false;
+  const cents = Math.round(Number(s) * 100);
+  return cents > 0 && cents < 100000000 ? cents : false;
 }
 const MAX_UPLOAD = 90 * 1024 * 1024; // a Worker request tops out at 100 MB
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(Date.parse(d));
@@ -457,7 +469,7 @@ export async function adminRoutes(request, env, url, email) {
   if (p === '/todo' && method === 'GET') {
     const rows = await env.DB.prepare(
       `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
-              o.due_date, o.payment, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
+              o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
               (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
        FROM orders o JOIN customers c ON c.id = o.customer_id
        WHERE o.status IN ('new','quoted','approved','printing','ready')
@@ -826,6 +838,13 @@ export async function adminRoutes(request, env, url, email) {
       await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
         .bind(id, 'note', String(body.note).slice(0, 2000)).run();
     }
+    if ('price' in body) {
+      const cents = parsePrice(body.price);
+      if (cents === false) return bad('That price does not look right.');
+      await env.DB.prepare("UPDATE orders SET price_cents = ?, updated_at = datetime('now') WHERE id = ?").bind(cents, id).run();
+      await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+        .bind(id, 'note', cents == null ? 'Agreed price removed' : `Agreed price set to XCG ${(cents / 100).toFixed(2)}`).run();
+    }
     if ('payment' in body) {
       const pay = body.payment === 'half' || body.payment === 'full' ? body.payment : null;
       await env.DB.prepare("UPDATE orders SET payment = ?, updated_at = datetime('now') WHERE id = ?").bind(pay, id).run();
@@ -887,6 +906,8 @@ export async function adminRoutes(request, env, url, email) {
       body = await request.json().catch(() => ({}));
     }
     if (body.due_date && !validDate(body.due_date)) return bad('That due date does not look right.');
+    const priceCents = parsePrice(body.price);
+    if (priceCents === false) return bad('That price does not look right.');
     if (body.product) {
       const rest = String(body.notes || '').trim();
       body.notes = 'Order: ' + String(body.product).slice(0, 60) + (rest ? '\n' + rest : '');
@@ -907,11 +928,11 @@ export async function adminRoutes(request, env, url, email) {
     // Print or dev decides which table on the Orders page it lands in.
     const mode = body.mode === 'dev' ? 'dev' : 'print';
     const order = await env.DB.prepare(
-      `INSERT INTO orders (ref, customer_id, mode, material, colour, quantity, project_type, notes, source, due_date)
-       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, 'counter', ?) RETURNING *`,
+      `INSERT INTO orders (ref, customer_id, mode, material, colour, quantity, project_type, notes, source, due_date, price_cents)
+       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, 'counter', ?, ?) RETURNING *`,
     ).bind(customer.id, mode, body.material || null, body.colour || null, body.quantity || null,
       mode === 'dev' ? (String(body.project_type || '').trim() || null) : null, body.notes || null,
-      body.due_date || null).first();
+      body.due_date || null, priceCents).first();
     const ref = `A3D-${String(order.id).padStart(4, '0')}`;
     await env.DB.prepare('UPDATE orders SET ref = ? WHERE id = ?').bind(ref, order.id).run();
     order.ref = ref;
