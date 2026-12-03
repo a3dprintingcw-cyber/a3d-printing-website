@@ -62,6 +62,47 @@ export async function ensureWebColumn(env) {
   webColumnReady = true;
 }
 
+// Orders carry an optional due date (YYYY-MM-DD) for the to-do list. Added
+// the same way as the price list column above, for the same reason.
+let dueColumnReady = false;
+export async function ensureDueColumn(env) {
+  if (dueColumnReady) return;
+  const cols = (await env.DB.prepare('PRAGMA table_info(orders)').all()).results || [];
+  for (const [name, sql] of [
+    ['due_date', 'ALTER TABLE orders ADD COLUMN due_date TEXT'],
+    // payment: null (nothing yet), 'half' or 'full'. Kept apart from status,
+    // because people pay half up front and the rest on pickup.
+    ['payment', 'ALTER TABLE orders ADD COLUMN payment TEXT'],
+  ]) {
+    if (cols.some((c) => c.name === name)) continue;
+    try {
+      await env.DB.prepare(sql).run();
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e && e.message))) throw e;
+    }
+  }
+  dueColumnReady = true;
+}
+const MAX_UPLOAD = 90 * 1024 * 1024; // a Worker request tops out at 100 MB
+const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(Date.parse(d));
+// Statuses that still need work, and the one for "printed, waiting for pickup".
+const OPEN_STATUSES = ['new', 'quoted', 'approved', 'printing'];
+
+/** Saves uploaded files to R2 and the order_files table. */
+async function saveOrderFiles(env, order, files) {
+  const saved = [];
+  for (const file of files) {
+    if (!file || typeof file !== 'object' || !file.size) continue;
+    if (file.size > MAX_UPLOAD) throw new Error(`${file.name} is bigger than ${Math.round(MAX_UPLOAD / 1048576)} MB.`);
+    const key = `orders/${order.ref}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, '_')}`;
+    await env.FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' } });
+    saved.push(await env.DB.prepare(
+      'INSERT INTO order_files (order_id, r2_key, filename, bytes, content_type) VALUES (?, ?, ?, ?, ?) RETURNING *',
+    ).bind(order.id, key, file.name, file.size, file.type || null).first());
+  }
+  return saved;
+}
+
 /**
  * The public Prices page. Only rows switched on for the website, only the
  * fields a visitor should see, and a short cache so a busy page does not hit
@@ -409,6 +450,23 @@ async function handleSentooWebhook(request, env) {
 export async function adminRoutes(request, env, url, email) {
   const p = url.pathname.replace(/^\/api\/admin/, '');
   const method = request.method;
+  await ensureDueColumn(env);
+
+  // The to-do list: everything that still needs doing, soonest first, then
+  // what is printed and waiting to be picked up.
+  if (p === '/todo' && method === 'GET') {
+    const rows = await env.DB.prepare(
+      `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
+              o.due_date, o.payment, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
+              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
+       FROM orders o JOIN customers c ON c.id = o.customer_id
+       WHERE o.status IN ('new','quoted','approved','printing','ready')
+          OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
+       ORDER BY o.due_date IS NULL, o.due_date, o.created_at
+       LIMIT 300`,
+    ).all();
+    return json({ orders: rows.results });
+  }
 
   if (p === '/me') {
     const g = await gmailConfig(env);
@@ -768,6 +826,26 @@ export async function adminRoutes(request, env, url, email) {
       await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
         .bind(id, 'note', String(body.note).slice(0, 2000)).run();
     }
+    if ('payment' in body) {
+      const pay = body.payment === 'half' || body.payment === 'full' ? body.payment : null;
+      await env.DB.prepare("UPDATE orders SET payment = ?, updated_at = datetime('now') WHERE id = ?").bind(pay, id).run();
+      await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+        .bind(id, 'status', pay === 'full' ? 'Paid in full' : pay === 'half' ? 'Paid half' : 'Payment cleared').run();
+    }
+    // Done and fully paid is finished: it moves to "paid" and off the to-do list.
+    {
+      const o = await env.DB.prepare('SELECT status, payment FROM orders WHERE id = ?').bind(id).first();
+      if (o && o.status === 'delivered' && o.payment === 'full') {
+        await env.DB.prepare("UPDATE orders SET status = 'paid', updated_at = datetime('now') WHERE id = ?").bind(id).run();
+      }
+    }
+    if ('due_date' in body) {
+      if (body.due_date && !validDate(body.due_date)) return bad('That due date does not look right.');
+      await env.DB.prepare("UPDATE orders SET due_date = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(body.due_date || null, id).run();
+      await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+        .bind(id, 'note', body.due_date ? `Due date set to ${body.due_date}` : 'Due date removed').run();
+    }
     // An order filed on the wrong side can be moved across, and the move is
     // written into its history like any other change.
     if (body.mode === 'print' || body.mode === 'dev') {
@@ -797,7 +875,22 @@ export async function adminRoutes(request, env, url, email) {
   // website form, which left the person standing at the counter with nowhere
   // to go. This is the same shape of order, typed in by hand.
   if (p === '/orders' && method === 'POST') {
-    const body = await request.json().catch(() => ({}));
+    let body = {};
+    let uploads = [];
+    if ((request.headers.get('content-type') || '').includes('multipart/form-data')) {
+      const form = await request.formData();
+      for (const [k, v] of form.entries()) {
+        if (k === 'files') uploads.push(v);
+        else body[k] = v;
+      }
+    } else {
+      body = await request.json().catch(() => ({}));
+    }
+    if (body.due_date && !validDate(body.due_date)) return bad('That due date does not look right.');
+    if (body.product) {
+      const rest = String(body.notes || '').trim();
+      body.notes = 'Order: ' + String(body.product).slice(0, 60) + (rest ? '\n' + rest : '');
+    }
     const name = String(body.name || '').trim();
     const email = String(body.email || '').trim().toLowerCase();
     if (!name) return bad('A name is needed.');
@@ -814,15 +907,41 @@ export async function adminRoutes(request, env, url, email) {
     // Print or dev decides which table on the Orders page it lands in.
     const mode = body.mode === 'dev' ? 'dev' : 'print';
     const order = await env.DB.prepare(
-      `INSERT INTO orders (ref, customer_id, mode, material, colour, quantity, project_type, notes, source)
-       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, 'counter') RETURNING *`,
+      `INSERT INTO orders (ref, customer_id, mode, material, colour, quantity, project_type, notes, source, due_date)
+       VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, 'counter', ?) RETURNING *`,
     ).bind(customer.id, mode, body.material || null, body.colour || null, body.quantity || null,
-      mode === 'dev' ? (String(body.project_type || '').trim() || null) : null, body.notes || null).first();
+      mode === 'dev' ? (String(body.project_type || '').trim() || null) : null, body.notes || null,
+      body.due_date || null).first();
     const ref = `A3D-${String(order.id).padStart(4, '0')}`;
     await env.DB.prepare('UPDATE orders SET ref = ? WHERE id = ?').bind(ref, order.id).run();
+    order.ref = ref;
     await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
       .bind(order.id, 'note', 'Added by hand in the back office').run();
-    return json({ ok: true, id: order.id, ref });
+    let saved = [];
+    try {
+      saved = await saveOrderFiles(env, order, uploads);
+    } catch (e) {
+      return json({ ok: true, id: order.id, ref, warning: 'The order was saved, but a file was not: ' + e.message });
+    }
+    return json({ ok: true, id: order.id, ref, files: saved.length });
+  }
+
+  const addFilesMatch = p.match(/^\/orders\/(\d+)\/files$/);
+  if (addFilesMatch && method === 'POST') {
+    const order = await env.DB.prepare('SELECT id, ref FROM orders WHERE id = ?').bind(Number(addFilesMatch[1])).first();
+    if (!order) return bad('No such order', 404);
+    const form = await request.formData().catch(() => null);
+    if (!form) return bad('No files were sent.');
+    let saved;
+    try {
+      saved = await saveOrderFiles(env, order, form.getAll('files'));
+    } catch (e) {
+      return bad(e.message);
+    }
+    if (!saved.length) return bad('No files were sent.');
+    await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+      .bind(order.id, 'note', `Added ${saved.length} file${saved.length === 1 ? '' : 's'}: ${saved.map((f) => f.filename).join(', ')}`).run();
+    return json({ ok: true, files: saved.length });
   }
 
   const delMatch = p.match(/^\/orders\/(\d+)$/);

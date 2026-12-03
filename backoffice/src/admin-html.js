@@ -146,6 +146,29 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   label.inline select { padding:8px 10px; border-radius:9px; border:1px solid var(--border);
     background:var(--paper); color:var(--ink); font-size:14px; }
   #view .card + .card { margin-top:16px; }
+  /* to-do list */
+  .todo-group { margin:18px 0 8px; font-size:13px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); display:flex; gap:8px; align-items:center; }
+  .todo-group.late { color:var(--bad); } .todo-group.today { color:var(--blue); }
+  .todo-group .n { background:var(--paper-soft); border:1px solid var(--border); color:var(--ink-soft); border-radius:999px; padding:1px 8px; font-size:11.5px; letter-spacing:0; }
+  .todo { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; margin-bottom:8px; }
+  .todo.late { border-left:4px solid var(--bad); } .todo.today { border-left:4px solid var(--blue); }
+  .todo-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .todo-what { font-weight:700; font-size:15.5px; text-decoration:none; }
+  .todo-sub { color:var(--ink-soft); font-size:13px; margin-top:3px; }
+  .todo-due { font-size:12.5px; font-weight:700; white-space:nowrap; color:var(--ink-soft); }
+  .todo-due.late { color:var(--bad); } .todo-due.today { color:var(--blue); }
+  .todo-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .todo-actions button { padding:7px 12px; font-size:13px; border-radius:999px; }
+  .todo-actions button.on { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .todo-tags { display:inline-flex; gap:6px; margin-left:6px; vertical-align:middle; }
+  .tag { font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px; background:var(--paper-soft); border:1px solid var(--border); color:var(--ink-soft); }
+  .tag.half { color:var(--warn); border-color:#b8770b55; } .tag.full { color:var(--ok); border-color:#17a34a55; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chips label { margin:0 !important; }
+  .chips input { position:absolute; opacity:0; width:1px; height:1px; }
+  .chips span { display:inline-block; padding:8px 13px; border-radius:999px; border:1px solid var(--border); background:var(--paper); color:var(--ink); font-size:13.5px; font-weight:600; cursor:pointer; }
+  .chips input:checked + span { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .quick-dates { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
   /* The website switch. A real checkbox underneath, so it keeps keyboard
      focus and a screen reader still hears "checkbox, checked". */
   .switch { position:relative; display:inline-block; width:42px; height:24px; cursor:pointer; }
@@ -225,6 +248,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
     <div class="brand">A3D <span>back office</span></div>
     <nav class="nav" id="nav">
       <a href="#/" data-route="">Dashboard</a>
+      <a href="#/todo" data-route="todo">To-do</a>
       <a href="#/orders" data-route="orders">Orders</a>
       <a href="#/customers" data-route="customers">Customers</a>
       <a href="#/prices" data-route="prices">Prices</a>
@@ -286,7 +310,9 @@ function setNav(route) {
 
 // ------------------------------------------------------------- dashboard
 function dashboard() {
-  api('/stats').then(function (s) {
+  window._todoBack = 'dashboard';
+  Promise.all([api('/stats'), api('/todo').catch(function () { return { orders: [] }; })]).then(function (both) {
+    var s = both[0], td = both[1];
     var counts = {};
     s.byStatus.forEach(function (r) { counts[r.status] = r.n; });
     var open = (counts.new || 0) + (counts.quoted || 0) + (counts.approved || 0) + (counts.printing || 0);
@@ -294,6 +320,9 @@ function dashboard() {
       '<p class="sub">Jobs are all time. Visitors are the last 30 days.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">New 3D print order</button>' +
       '<button onclick="newOrder(\'dev\')">New web/app order</button></div></div>' +
+      '<div class="card" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:center">' +
+      '<h2 style="margin:0">To-do</h2><a class="linkish" href="#/todo">See everything &rarr;</a></div>' +
+      todoHtml(td.orders, true) + '</div>' +
       '<div class="tiles">' +
       '<div class="tile"><b>' + (counts.new || 0) + '</b><span>new requests waiting</span></div>' +
       '<div class="tile"><b>' + open + '</b><span>open jobs</span></div>' +
@@ -419,27 +448,162 @@ function clearFilter() {
 // ------------------------------------------------------------- new order
 // The counter case: someone walks in, so there is no website form to wait for.
 function newOrder(mode) {
+  location.hash = '#/new/' + (mode === 'dev' ? 'dev' : 'print');
+}
+
+// ------------------------------------------------------ dates for the to-do list
+function isoDay(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function dayOffset(n) { var d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); }
+function dueLabel(due) {
+  if (!due) return { text: 'No date', cls: '' };
+  var today = dayOffset(0);
+  var diff = Math.round((new Date(due + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
+  if (diff < 0) return { text: (diff === -1 ? '1 day' : (-diff) + ' days') + ' late', cls: 'late' };
+  if (diff === 0) return { text: 'Today', cls: 'today' };
+  if (diff === 1) return { text: 'Tomorrow', cls: '' };
+  var d = new Date(due + 'T12:00:00');
+  return { text: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), cls: '' };
+}
+function whatOf(o) {
+  var m = String(o.notes || '').match(/^Order: ([^\n]+)/);
+  if (o.mode === 'dev') return o.project_type || 'Web / app project';
+  return m ? m[1] : (String(o.notes || '').split('\n')[0].slice(0, 60) || (o.material ? o.material + ' print' : '3D print'));
+}
+function detailsOf(o) {
+  var rest = String(o.notes || '').replace(/^Order: [^\n]*\n?/, '').split('\n')[0];
+  return [o.quantity ? o.quantity + 'x' : '', o.material && o.material.indexOf('Not sure') === -1 ? o.material : '', o.colour || '', rest.slice(0, 70)].filter(Boolean).join(' · ');
+}
+
+// ---------------------------------------------------------------- to-do list
+function todoGroups(list) {
+  var today = dayOffset(0), tomorrow = dayOffset(1), week = dayOffset(7);
+  var g = { late: [], today: [], tomorrow: [], week: [], later: [], nodate: [], ready: [], unpaid: [] };
+  list.forEach(function (o) {
+    if (o.status === 'delivered') return g.unpaid.push(o);
+    if (o.status === 'ready') return g.ready.push(o);
+    if (!o.due_date) return g.nodate.push(o);
+    if (o.due_date < today) return g.late.push(o);
+    if (o.due_date === today) return g.today.push(o);
+    if (o.due_date === tomorrow) return g.tomorrow.push(o);
+    if (o.due_date <= week) return g.week.push(o);
+    g.later.push(o);
+  });
+  return g;
+}
+function todoCard(o) {
+  var finished = o.status === 'ready' || o.status === 'delivered';
+  var due = o.status === 'ready' ? { text: 'Ready', cls: '' } : o.status === 'delivered' ? { text: 'Done', cls: '' } : dueLabel(o.due_date);
+  var cls = finished ? '' : due.cls;
+  var pay = o.payment === 'full' ? '<span class="tag full">PAID</span>' : o.payment === 'half' ? '<span class="tag half">HALF PAID</span>' : '';
+  var h = '<div class="todo ' + cls + '"><div class="todo-top"><div>' +
+    '<a class="todo-what" href="#/order/' + o.id + '">' + esc(whatOf(o)) + '</a>' +
+    '<span class="todo-tags">' + pay + (o.files ? '<span class="tag">' + o.files + ' file' + (o.files === 1 ? '' : 's') + '</span>' : '') +
+    (o.source === 'whatsapp' ? '<span class="tag" style="color:#16a34a">WA</span>' : '') + '</span>' +
+    '<div class="todo-sub">' + esc(o.customer_name) + (o.customer_company ? ' (' + esc(o.customer_company) + ')' : '') +
+    (detailsOf(o) ? ' &middot; ' + esc(detailsOf(o)) : '') + ' &middot; <span class="muted">' + esc(o.ref) + '</span></div></div>' +
+    (finished ? '<span class="todo-due">' + esc(due.text) + '</span>' :
+    '<label class="todo-due ' + cls + '" title="Change the date" style="position:relative;cursor:pointer">' + esc(due.text) + ' &#9998;' +
+    '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value, true)" ' +
+    'style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;margin:0;border:0"></label>') + '</div>' +
+    '<div class="todo-actions">';
+  if (o.status !== 'ready' && o.status !== 'delivered') h += '<button onclick="todoSet(' + o.id + ',{status:\'ready\'})">&#10003; Printed</button>';
+  if (o.status !== 'delivered') h += '<button onclick="todoSet(' + o.id + ',{status:\'delivered\'})">&#10003; Done</button>';
+  h += '<button class="' + (o.payment === 'half' ? 'on' : '') + '" onclick="todoSet(' + o.id + ',{payment:\'' + (o.payment === 'half' ? '' : 'half') + '\'})">Paid half</button>' +
+    '<button class="' + (o.payment === 'full' ? 'on' : '') + '" onclick="todoSet(' + o.id + ',{payment:\'' + (o.payment === 'full' ? '' : 'full') + '\'})">Paid</button>' +
+    '</div></div>';
+  return h;
+}
+function todoHtml(list, compact) {
+  var g = todoGroups(list);
+  var sections = [
+    ['late', 'Overdue', 'late'], ['today', 'Today', 'today'], ['tomorrow', 'Tomorrow', ''], ['week', 'This week', ''],
+    ['later', 'Later', ''], ['nodate', 'No date yet', ''], ['ready', 'Printed, waiting for pickup', ''], ['unpaid', 'Done, waiting for payment', ''],
+  ];
+  var html = '', shown = 0;
+  sections.forEach(function (sec) {
+    var items = g[sec[0]];
+    if (!items.length) return;
+    if (compact && ['later', 'ready', 'unpaid'].indexOf(sec[0]) !== -1) return;
+    html += '<div class="todo-group ' + sec[2] + '">' + sec[1] + ' <span class="n">' + items.length + '</span></div>';
+    (compact ? items.slice(0, 6) : items).forEach(function (o) { html += todoCard(o); shown++; });
+  });
+  if (!shown) html = '<div class="card"><p class="muted" style="margin:0">Nothing to do. Nice. &#127881;</p></div>';
+  return html;
+}
+function todo() {
+  api('/todo').then(function (d) {
+    window._todoBack = 'todo';
+    view.innerHTML = '<div class="head"><div><h1>To-do</h1><p class="sub">' + d.orders.length + ' open. Soonest first. Tap the date to change it.</p></div>' +
+      '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">+ New order</button></div></div>' +
+      todoHtml(d.orders, false);
+  }).catch(showError);
+}
+function todoSet(id, body) {
+  api('/orders/' + id, { method: 'POST', body: JSON.stringify(body) })
+    .then(function () { return window._todoBack === 'todo' ? todo() : dashboard(); }).catch(showError);
+}
+function setDue(id, value, fromList) {
+  api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
+    .then(function () { if (fromList) { return window._todoBack === 'todo' ? todo() : dashboard(); } orderDetail(id); }).catch(showError);
+}
+
+// ---------------------------------------------------------- new order form
+function newOrderForm(mode) {
   mode = mode === 'dev' ? 'dev' : 'print';
-  var name = prompt(mode === 'dev' ? 'New web or app order. Customer name?' : 'New 3D printing order. Customer name?');
-  if (name === null) return;
-  name = name.trim();
-  if (!name) { alert('A name is needed.'); return; }
-  var email = prompt('Email address (leave empty for a walk-in)', '');
-  if (email === null) return;
-  var company = prompt('Company name (optional, leave empty if none)', '');
-  if (company === null) return;
-  var body = { name: name, email: email.trim(), company: company.trim(), mode: mode };
-  if (mode === 'dev') {
-    var kind = prompt('What kind of project? (website, app, webshop...)', '');
-    if (kind === null) return;
-    body.project_type = kind.trim();
+  var things = ['Keychains', 'Coasters', 'Phone stand', 'Sign or logo', 'Trophy or award', 'Car part', 'Replacement part', 'Print their file', 'Printer repair', 'Something else'];
+  var html = '<div class="head"><div><h1>New ' + (mode === 'dev' ? 'web / app' : '3D print') + ' order</h1>' +
+    '<p class="sub">For people who message or call you. It goes on your to-do list.</p></div></div>' +
+    '<form class="card form" id="nof" onsubmit="return submitNewOrder(event,\'' + mode + '\')">' +
+    '<label>Customer name<input name="name" required autocomplete="off"></label>' +
+    '<label>Phone / WhatsApp <span class="muted">optional</span><input name="phone" type="tel"></label>';
+  if (mode === 'print') {
+    html += '<label>What do they want?<div class="chips">' + things.map(function (t) {
+      return '<label><input type="radio" name="product" value="' + t + '"><span>' + t + '</span></label>';
+    }).join('') + '</div></label>';
+  } else {
+    html += '<label>What kind of project?<input name="project_type" placeholder="website, app, webshop..."></label>';
   }
-  var what = prompt('What are they after? (this becomes the note)', '');
-  if (what === null) return;
-  body.notes = what;
-  api('/orders', { method: 'POST', body: JSON.stringify(body) })
-    .then(function (r) { location.hash = '#/order/' + r.id; })
-    .catch(function (e) { alert(e.message); });
+  html += '<label>Details<textarea name="notes" rows="3" placeholder="' + (mode === 'dev' ? 'What they want built' : 'Size, logo, text, anything to remember') + '"></textarea></label>';
+  if (mode === 'print') {
+    html += '<label>Quantity<input name="quantity" inputmode="numeric" placeholder="e.g. 25"></label>' +
+      '<label>Colour<input name="colour" placeholder="e.g. black"></label>' +
+      '<label>Material<select name="material" style="display:block;width:100%;margin-top:6px"><option value="">Not decided</option><option>PLA</option><option>PETG</option><option>TPU (flexible)</option><option>ABS</option><option>ASA (outdoor / UV-stable)</option><option>Resin (SLA)</option></select></label>';
+  }
+  html += '<label>Due date<input type="date" name="due_date" id="nof-due"></label>' +
+    '<div class="quick-dates">' +
+    '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(0)">Today</button>' +
+    '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(1)">Tomorrow</button>' +
+    '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(3)">In 3 days</button>' +
+    '<button type="button" class="small" onclick="document.getElementById(\'nof-due\').value=dayOffset(7)">Next week</button></div>' +
+    '<label>Files <span class="muted">STL, 3MF, photos, anything they sent you</span><input type="file" name="files" multiple></label>' +
+    '<label>Email <span class="muted">optional</span><input name="email" type="email"></label>' +
+    '<label>Company <span class="muted">optional</span><input name="company"></label>' +
+    '<div class="bar" style="margin-top:14px"><button class="primary" type="submit" id="nof-go">Save order</button>' +
+    '<button type="button" onclick="history.back()">Cancel</button></div><p class="muted" id="nof-msg"></p></form>';
+  view.innerHTML = html;
+}
+function submitNewOrder(ev, mode) {
+  ev.preventDefault();
+  var f = document.getElementById('nof'), go = document.getElementById('nof-go'), msg = document.getElementById('nof-msg');
+  var fd = new FormData(f);
+  fd.set('mode', mode);
+  var files = f.querySelector('input[type=file]').files;
+  go.disabled = true;
+  msg.textContent = files.length ? 'Saving and uploading ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '...' : 'Saving...';
+  api('/orders', { method: 'POST', body: fd, headers: {} })
+    .then(function (r) { if (r.warning) alert(r.warning); location.hash = '#/todo'; })
+    .catch(function (e) { go.disabled = false; msg.textContent = ''; alert(e.message); });
+  return false;
+}
+function addFiles(id, input) {
+  if (!input.files.length) return;
+  var fd = new FormData();
+  for (var i = 0; i < input.files.length; i++) fd.append('files', input.files[i]);
+  input.disabled = true;
+  api('/orders/' + id + '/files', { method: 'POST', body: fd, headers: {} })
+    .then(function () { orderDetail(id); }).catch(function (e) { input.disabled = false; alert(e.message); });
 }
 
 // ----------------------------------------------------------- order detail
@@ -479,6 +643,13 @@ function orderDetail(id) {
     } else {
       html += '<p class="muted">No files uploaded with this request.</p>';
     }
+    html += '<label class="linkish" style="display:inline-block;margin-top:8px;cursor:pointer">+ Add files' +
+      '<input type="file" multiple style="display:none" onchange="addFiles(' + o.id + ', this)"></label>';
+    html += '<h2>Due date &amp; payment</h2><div class="bar">' +
+      '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value)" style="max-width:180px">' +
+      '<span class="muted">' + esc(dueLabel(o.due_date).text) + '</span></div><div class="bar">' +
+      '<button class="' + (o.payment === 'half' ? 'primary' : '') + '" onclick="payState(' + o.id + ',\'' + (o.payment === 'half' ? '' : 'half') + '\')">Paid half</button>' +
+      '<button class="' + (o.payment === 'full' ? 'primary' : '') + '" onclick="payState(' + o.id + ',\'' + (o.payment === 'full' ? '' : 'full') + '\')">Paid in full</button></div>';
     // Close the request card here. Left open, it swallowed the quotes and
     // the closing tag meant for the left column, so the customer, status and
     // history cards all fell into the left column and the right one sat empty.
@@ -771,6 +942,10 @@ function markPaid(quoteId, orderId) {
   if (how === null) return;
   api('/quotes/' + quoteId + '/paid', { method: 'POST', body: JSON.stringify({ how: how }) })
     .then(function () { orderDetail(orderId); }).catch(showError);
+}
+function payState(id, v) {
+  api('/orders/' + id, { method: 'POST', body: JSON.stringify({ payment: v }) })
+    .then(function () { orderDetail(id); }).catch(showError);
 }
 function setStatus(id, st) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ status: st }) })
@@ -1235,6 +1410,8 @@ function route() {
   var h = location.hash.replace(/^#\/?/, '');
   var parts = h.split('/');
   setNav(parts[0] || '');
+  if (parts[0] === 'todo') return todo();
+  if (parts[0] === 'new') return newOrderForm(parts[1]);
   if (parts[0] === 'orders') return orders();
   if (parts[0] === 'order' && parts[1]) return orderDetail(Number(parts[1]));
   if (parts[0] === 'customers') return customers();

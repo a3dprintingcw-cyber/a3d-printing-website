@@ -777,6 +777,70 @@ await t('settings has the PIN and notifications boxes and the page can be added 
   assert(ADMIN_HTML.includes('rel="manifest"') && ADMIN_HTML.includes('apple-touch-icon'), 'not installable');
 });
 
+// ---------- to-do list, hand-made orders with files, payment ----------
+function mpFiles(fields, files) {
+  const b = '----td' + Math.random().toString(16).slice(2);
+  let body = '';
+  for (const [k, v] of Object.entries(fields)) body += `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`;
+  for (const f of files || []) body += `--${b}\r\nContent-Disposition: form-data; name="files"; filename="${f}"\r\nContent-Type: model/stl\r\n\r\nsolid ${f}\r\n`;
+  body += `--${b}--\r\n`;
+  return { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=' + b }, body };
+}
+const today = new Date().toISOString().slice(0, 10);
+let handId = 0;
+
+await t('an order made by hand takes files, a due date and what they want', async () => {
+  const r = await A('/orders', mpFiles({ name: 'Girl With Files', phone: '+599 9 555 1234', product: 'Print their file', quantity: '2', material: 'PLA', notes: 'two vases', due_date: today, mode: 'print' }, ['vase.stl', 'lid.stl']));
+  const j = await r.json();
+  assert(r.status === 200 && j.files === 2, JSON.stringify(j));
+  handId = j.id;
+  const d = await (await A('/orders/' + j.id)).json();
+  assert(d.order.due_date === today && d.order.source === 'counter', 'due ' + d.order.due_date);
+  assert(d.order.notes === 'Order: Print their file\ntwo vases', JSON.stringify(d.order.notes));
+  assert(d.files.length === 2 && d.files.some((f) => f.filename === 'lid.stl'), 'files');
+  const bad = await A('/orders', mpFiles({ name: 'X', due_date: 'next tuesday' }));
+  assert(bad.status === 400, 'a bad date was accepted');
+});
+
+await t('files can be added to an order later', async () => {
+  const r = await A('/orders/' + handId + '/files', mpFiles({}, ['extra.stl']));
+  assert(r.status === 200, 'http ' + r.status);
+  const d = await (await A('/orders/' + handId)).json();
+  assert(d.files.length === 3, 'files ' + d.files.length);
+  assert(d.events.some((e) => /Added 1 file: extra\.stl/.test(e.detail)), 'no history line');
+});
+
+await t('the to-do list shows open orders soonest first, and follows printed, done and paid', async () => {
+  const late = await (await A('/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Late Larry', notes: 'coasters', due_date: '2020-01-01' }) })).json();
+  let td = await (await A('/todo')).json();
+  const ids = td.orders.map((o) => o.id);
+  assert(ids.includes(handId) && ids.includes(late.id), 'missing from to-do');
+  assert(ids.indexOf(late.id) < ids.indexOf(handId), 'not soonest first');
+  const set = (body) => A('/orders/' + handId, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  await set({ payment: 'half' });
+  await set({ status: 'ready' });
+  td = await (await A('/todo')).json();
+  let o = td.orders.find((x) => x.id === handId);
+  assert(o && o.status === 'ready' && o.payment === 'half', 'printed + half paid: ' + JSON.stringify(o));
+  await set({ status: 'delivered' });
+  td = await (await A('/todo')).json();
+  assert(td.orders.some((x) => x.id === handId), 'done but unpaid left the list');
+  await set({ payment: 'full' });
+  td = await (await A('/todo')).json();
+  assert(!td.orders.some((x) => x.id === handId), 'done and paid is still on the list');
+  const d = await (await A('/orders/' + handId)).json();
+  assert(d.order.status === 'paid', 'status ' + d.order.status);
+  await A('/orders/' + late.id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ due_date: '' }) });
+  const d2 = await (await A('/orders/' + late.id)).json();
+  assert(d2.order.due_date === null, 'date not cleared');
+});
+
+await t('the back office has the to-do page, the new order form, and to-do on the main page', async () => {
+  for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'type="file" name="files" multiple']) {
+    assert(ADMIN_HTML.includes(needle), 'missing ' + needle);
+  }
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);
