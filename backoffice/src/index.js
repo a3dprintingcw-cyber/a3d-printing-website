@@ -7,6 +7,7 @@ import { createPayment, fetchStatus, isMock } from './sentoo.js';
 import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchangeCode, GMAIL_SCOPES } from './gmail.js';
 import { getSetting, setSetting } from './settings.js';
 import { ASSISTANT, assistantKeyOk } from './assistant.js';
+import { buildBrief, maybeSendBrief, localParts } from './brief.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
 
@@ -90,6 +91,50 @@ export async function ensureDueColumn(env) {
   }
   dueColumnReady = true;
 }
+// An invoice can now be made before the money arrives (Adrian asks for one in
+// chat), so the paid step needs to know whether the payment is already in
+// QuickBooks. Invoices made the old way were always paid on creation.
+let quoteColumnsReady = false;
+async function ensureQuoteColumns(env) {
+  if (quoteColumnsReady) return;
+  const cols = (await env.DB.prepare('PRAGMA table_info(quotes)').all()).results || [];
+  for (const [name, sql] of [
+    ['qbo_invoice_total', 'ALTER TABLE quotes ADD COLUMN qbo_invoice_total REAL'],
+    ['qbo_invoice_paid', 'ALTER TABLE quotes ADD COLUMN qbo_invoice_paid INTEGER'],
+  ]) {
+    if (cols.some((c) => c.name === name)) continue;
+    try {
+      await env.DB.prepare(sql).run();
+      if (name === 'qbo_invoice_paid') {
+        await env.DB.prepare('UPDATE quotes SET qbo_invoice_paid = 1 WHERE qbo_invoice_id IS NOT NULL').run();
+      }
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e && e.message))) throw e;
+    }
+  }
+  quoteColumnsReady = true;
+}
+
+/** An unpaid invoice from the quote's estimate, for when Adrian asks for one. */
+async function makeInvoice(env, quoteId) {
+  await ensureQuoteColumns(env);
+  if (!(await qbo.isConfigured(env))) throw new Error('QuickBooks is not connected.');
+  const quote = await env.DB.prepare('SELECT * FROM quotes WHERE id = ?').bind(quoteId).first();
+  if (!quote) throw new Error('No such quote');
+  if (quote.qbo_invoice_id) return { id: quote.qbo_invoice_id, number: quote.qbo_invoice_no, existed: true };
+  const estimateId = quote.qbo_estimate_id || await syncEstimate(env, quoteId);
+  if (!estimateId) {
+    const again = await env.DB.prepare('SELECT qbo_error FROM quotes WHERE id = ?').bind(quoteId).first();
+    throw new Error('No QuickBooks estimate: ' + ((again && again.qbo_error) || 'unknown error'));
+  }
+  const inv = await qbo.invoiceFromEstimate(env, await qbo.qboConfig(env), estimateId);
+  await env.DB.prepare('UPDATE quotes SET qbo_invoice_id = ?, qbo_invoice_no = ?, qbo_invoice_total = ?, qbo_invoice_paid = 0 WHERE id = ?')
+    .bind(inv.id, inv.number, inv.total, quoteId).run();
+  await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+    .bind(quote.order_id, 'quickbooks', 'Invoice ' + inv.number + ' created').run();
+  return inv;
+}
+
 // "50", "50.5", "1,250.00" or "1.250,00" -> cents. Blank -> null. Nonsense -> false.
 function parsePrice(v) {
   let s = String(v == null ? '' : v).trim().replace(/^(xcg|ang|nafl|f)\s*/i, '');
@@ -388,18 +433,25 @@ async function syncEstimate(env, quoteId) {
 /** Turns the estimate into a paid invoice once the money has actually landed. */
 async function syncInvoice(env, quoteId, how) {
   if (!(await qbo.isConfigured(env))) return;
+  await ensureQuoteColumns(env);
   const quote = await env.DB.prepare('SELECT * FROM quotes WHERE id = ?').bind(quoteId).first();
-  if (!quote || quote.qbo_invoice_id) return;
+  if (!quote || (quote.qbo_invoice_id && quote.qbo_invoice_paid)) return;
   try {
     const conf = await qbo.qboConfig(env);
-    let estimateId = quote.qbo_estimate_id;
-    if (!estimateId) estimateId = await syncEstimate(env, quoteId);
-    if (!estimateId) return;
     const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(quote.order_id).first();
     const customer = await env.DB.prepare('SELECT * FROM customers WHERE id = ?').bind(order.customer_id).first();
-    const inv = await qbo.invoiceFromEstimate(env, conf, estimateId);
-    await env.DB.prepare('UPDATE quotes SET qbo_invoice_id = ?, qbo_invoice_no = ? WHERE id = ?')
-      .bind(inv.id, inv.number, quoteId).run();
+    let inv;
+    if (quote.qbo_invoice_id) {
+      // Made earlier on request; only the payment is still missing.
+      inv = { id: quote.qbo_invoice_id, number: quote.qbo_invoice_no, total: quote.qbo_invoice_total ?? quote.total_cents / 100 };
+    } else {
+      let estimateId = quote.qbo_estimate_id;
+      if (!estimateId) estimateId = await syncEstimate(env, quoteId);
+      if (!estimateId) return;
+      inv = await qbo.invoiceFromEstimate(env, conf, estimateId);
+      await env.DB.prepare('UPDATE quotes SET qbo_invoice_id = ?, qbo_invoice_no = ?, qbo_invoice_total = ? WHERE id = ?')
+        .bind(inv.id, inv.number, inv.total, quoteId).run();
+    }
     // The amount comes off the invoice QuickBooks just built, not off our
     // cents, so no rounding gap can leave a balance of one cent open forever.
     await qbo.recordPayment(env, conf, {
@@ -409,9 +461,9 @@ async function syncInvoice(env, quoteId, how) {
       currency: conf.currency || null,
       note: how || 'Paid online',
     });
-    await env.DB.prepare('UPDATE quotes SET qbo_error = NULL WHERE id = ?').bind(quoteId).run();
+    await env.DB.prepare('UPDATE quotes SET qbo_error = NULL, qbo_invoice_paid = 1 WHERE id = ?').bind(quoteId).run();
     await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
-      .bind(quote.order_id, 'quickbooks', 'Invoice ' + inv.number + ' created and marked paid').run();
+      .bind(quote.order_id, 'quickbooks', 'Invoice ' + inv.number + ' marked paid').run();
   } catch (err) {
     await noteQboError(env, quoteId, err);
   }
@@ -460,6 +512,22 @@ async function handleSentooWebhook(request, env) {
 
   await applyPaymentStatus(env, quote, status);
   return json({ ok: true, status });
+}
+
+/** Everything that still needs doing, soonest first. Shared by the to-do list and the morning brief. */
+async function todoRows(env) {
+  await ensureDueColumn(env);
+  const rows = await env.DB.prepare(
+      `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
+              o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
+              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
+       FROM orders o JOIN customers c ON c.id = o.customer_id
+       WHERE o.status IN ('new','quoted','approved','printing','ready')
+          OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
+       ORDER BY o.due_date IS NULL, o.due_date, o.created_at
+       LIMIT 300`,
+    ).all();
+  return rows.results;
 }
 
 // ----------------------------------------------------------------- admin API
@@ -547,18 +615,24 @@ export async function adminRoutes(request, env, url, email) {
 
   // The to-do list: everything that still needs doing, soonest first, then
   // what is printed and waiting to be picked up.
+  if (p === '/brief' && method === 'GET') {
+    const today = localParts(Date.now()).day;
+    return json({ today, brief: buildBrief(await todoRows(env), today), off: (await getSetting(env, 'brief_off')) === '1' });
+  }
+  if (p === '/brief' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if ('off' in body) await setSetting(env, 'brief_off', body.off ? '1' : null);
+    if (body.send_now) {
+      const today = localParts(Date.now()).day;
+      const brief = buildBrief(await todoRows(env), today);
+      const sent = brief ? await notifyDevices(env, { title: brief.title, body: brief.body, url: '/admin' }) : 0;
+      return json({ ok: true, brief, devices: sent });
+    }
+    return json({ ok: true, off: (await getSetting(env, 'brief_off')) === '1' });
+  }
+
   if (p === '/todo' && method === 'GET') {
-    const rows = await env.DB.prepare(
-      `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
-              o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
-              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
-       FROM orders o JOIN customers c ON c.id = o.customer_id
-       WHERE o.status IN ('new','quoted','approved','printing','ready')
-          OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
-       ORDER BY o.due_date IS NULL, o.due_date, o.created_at
-       LIMIT 300`,
-    ).all();
-    return json({ orders: rows.results });
+    return json({ orders: await todoRows(env) });
   }
 
   if (p === '/me') {
@@ -1217,6 +1291,34 @@ export async function adminRoutes(request, env, url, email) {
     return json({ ok: true, quote, payment });
   }
 
+  // --- invoice on request, and the PDFs to hand back to Adrian -------------
+  const invMatch = p.match(/^\/quotes\/(\d+)\/invoice$/);
+  if (invMatch && method === 'POST') {
+    try {
+      const inv = await makeInvoice(env, Number(invMatch[1]));
+      return json({ ok: true, invoice: { id: inv.id, number: inv.number, existed: Boolean(inv.existed) } });
+    } catch (e) {
+      return bad(e.message);
+    }
+  }
+  const pdfMatch = p.match(/^\/quotes\/(\d+)\/pdf$/);
+  if (pdfMatch && method === 'GET') {
+    const quote = await env.DB.prepare('SELECT * FROM quotes WHERE id = ?').bind(Number(pdfMatch[1])).first();
+    if (!quote) return bad('No such quote', 404);
+    const doc = url.searchParams.get('doc') === 'invoice' ? 'invoice' : 'estimate';
+    const id = doc === 'invoice' ? quote.qbo_invoice_id : (quote.qbo_estimate_id || await syncEstimate(env, quote.id));
+    if (!id) return bad(doc === 'invoice' ? 'This quote has no invoice yet.' : 'No QuickBooks estimate for this quote yet.');
+    try {
+      const conf = await qbo.qboConfig(env);
+      const pdf = doc === 'invoice' ? await qbo.invoicePdf(env, conf, id) : await qbo.estimatePdf(env, conf, id);
+      const fresh = await env.DB.prepare('SELECT qbo_estimate_no, qbo_invoice_no FROM quotes WHERE id = ?').bind(quote.id).first();
+      const no = doc === 'invoice' ? fresh.qbo_invoice_no : fresh.qbo_estimate_no;
+      return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'x-doc-number': String(no || '') } });
+    } catch (e) {
+      return bad(e.message, 502);
+    }
+  }
+
   // --- send the quote to the customer -----------------------------------
   const sendMatch = p.match(/^\/quotes\/(\d+)\/send$/);
   if (sendMatch && method === 'POST') {
@@ -1346,6 +1448,10 @@ export default {
   // are still waiting on. Whichever arrives first wins; applying a status
   // twice is a no-op.
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(maybeSendBrief(env, Date.now(), {
+      loadRows: () => todoRows(env),
+      notify: (m) => notifyDevices(env, m),
+    }).catch((err) => console.log('brief failed', err.message)));
     ctx.waitUntil((async () => {
       const pending = await env.DB.prepare(
         `SELECT * FROM quotes
