@@ -41,6 +41,7 @@ jobs:
         run: |
           node test.mjs
           node test-admin.mjs
+          node test-qbo.mjs
 
       - name: Deploy
         run: npx wrangler deploy

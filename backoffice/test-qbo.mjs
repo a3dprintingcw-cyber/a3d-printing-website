@@ -1,0 +1,98 @@
+// QuickBooks flows against a fake Intuit, so nothing real is touched:
+// quote -> estimate -> invoice on request -> paid records the payment once.
+import { Miniflare } from 'miniflare';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const calls = [];
+const mf = new Miniflare({
+  modules: true,
+  modulesRoot: HERE,
+  modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+  scriptPath: path.join(HERE, 'test-harness.js'),
+  compatibilityDate: '2026-08-06',
+  d1Databases: { DB: 'a3d' },
+  r2Buckets: { FILES: 'a3d-uploads' },
+  bindings: { ADMIN_EMAIL: 'a3dprinting.cw@gmail.com', BUSINESS_NAME: 'A3D Printing', CURRENCY: 'XCG',
+    PUBLIC_ORIGIN: 'https://a3dprinting.com', MAX_UPLOAD_MB: '50', SENTOO_MODE: 'mock', SENTOO_BASE: 'https://x' },
+  outboundService: async (req) => {
+    const u = new URL(req.url);
+    const p = u.pathname.replace(/^\/v3\/company\/[^/]+/, '');
+    const body = req.method === 'POST' ? await req.text() : '';
+    calls.push({ method: req.method, p, body });
+    const j = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    if (p.endsWith('/pdf')) return new Response(new Uint8Array([37, 80, 68, 70, 45, 49]), { headers: { 'content-type': 'application/pdf' } });
+    if (p === '/query') return j({ QueryResponse: {} });
+    if (p === '/customer') return j({ Customer: { Id: 'c1' } });
+    if (p === '/estimate' && req.method === 'POST') return j({ Estimate: { Id: 'e1', DocNumber: '1001' } });
+    if (p === '/estimate/e1') return j({ Estimate: { CustomerRef: { value: 'c1' }, Line: [{ DetailType: 'SalesItemLineDetail', Amount: 250, Description: 'Coasters', SalesItemLineDetail: {} }] } });
+    if (p === '/invoice') return j({ Invoice: { Id: 'i1', DocNumber: '2001', TotalAmt: 265 } });
+    if (p === '/payment') return j({ Payment: { Id: 'p1' } });
+    return j({});
+  },
+});
+const db = await mf.getD1Database('DB');
+for (const file of fs.readdirSync(path.join(HERE, 'migrations')).filter((f) => f.endsWith('.sql')).sort()) {
+  const sql = fs.readFileSync(path.join(HERE, 'migrations', file), 'utf8').split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
+  for (const stmt of sql.split(';').map((x) => x.trim()).filter(Boolean)) await db.exec(stmt.replace(/\s+/g, ' '));
+}
+for (const [k, v] of Object.entries({ qbo_client_id: 'id', qbo_client_secret: 's', qbo_refresh_token: 'r', qbo_realm_id: '9',
+  qbo_access_token: 'tok', qbo_access_expires: String(Date.now() + 3600e3), tax_rate_pct: '6' })) {
+  await db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(k, v).run();
+}
+
+let pass = 0, fail = 0;
+const t = async (name, fn) => { try { await fn(); console.log('  ok  ', name); pass++; } catch (e) { console.log('  FAIL', name, '::', e.message); fail++; } };
+const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
+const A = (p, opts = {}) => mf.dispatchFetch('https://a3dprinting.com/api/admin' + p, opts);
+const post = (p, b) => A(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) });
+
+const order = await (await post('/orders', { name: 'Marco', product: 'Coasters', quantity: '25', source: 'whatsapp' })).json();
+let quoteId;
+
+await t('a quote makes a QuickBooks estimate and its PDF comes back', async () => {
+  const q = await (await post(`/orders/${order.id}/quote`, { lines: [{ description: 'Coasters', qty: 25, unit_cents: 1000 }] })).json();
+  quoteId = q.quote.id;
+  assert(calls.some((c) => c.p === '/estimate' && c.method === 'POST'), 'no estimate created');
+  const r = await A(`/quotes/${quoteId}/pdf`);
+  assert(r.status === 200 && r.headers.get('content-type') === 'application/pdf', 'pdf status ' + r.status);
+  assert(r.headers.get('x-doc-number') === '1001', 'number ' + r.headers.get('x-doc-number'));
+  assert((await A(`/quotes/${quoteId}/pdf?doc=invoice`)).status === 400, 'invoice pdf before invoice exists');
+});
+
+await t('an invoice on request is created once and not marked paid', async () => {
+  const a = await (await post(`/quotes/${quoteId}/invoice`)).json();
+  assert(a.ok && a.invoice.number === '2001', JSON.stringify(a));
+  const b = await (await post(`/quotes/${quoteId}/invoice`)).json();
+  assert(b.invoice.existed, 'second call made a new invoice');
+  assert(calls.filter((c) => c.p === '/invoice').length === 1, 'invoice posted twice');
+  assert(!calls.some((c) => c.p === '/payment'), 'payment recorded before anyone paid');
+  const r = await A(`/quotes/${quoteId}/pdf?doc=invoice`);
+  assert(r.status === 200 && r.headers.get('x-doc-number') === '2001', 'invoice pdf ' + r.status);
+});
+
+await t('marking it paid records the payment on that same invoice, once', async () => {
+  await post(`/quotes/${quoteId}/paid`, { how: 'cash' });
+  const pays = calls.filter((c) => c.p === '/payment');
+  assert(pays.length === 1, 'payments ' + pays.length);
+  const body = JSON.parse(pays[0].body);
+  assert(body.TotalAmt === 265 && body.Line[0].LinkedTxn[0].TxnId === 'i1', pays[0].body);
+  assert(calls.filter((c) => c.p === '/invoice').length === 1, 'a second invoice was made');
+  await post(`/quotes/${quoteId}/paid`, { how: 'cash again' });
+  assert(calls.filter((c) => c.p === '/payment').length === 1, 'paid twice');
+});
+
+await t('an invoice made the old way (already paid) is never paid again', async () => {
+  const o = await (await post('/orders', { name: 'Old' })).json();
+  const q = await (await post(`/orders/${o.id}/quote`, { lines: [{ description: 'Sign', qty: 1, unit_cents: 5000 }] })).json();
+  await db.prepare("UPDATE quotes SET qbo_invoice_id = 'old', qbo_invoice_no = '1', qbo_invoice_paid = 1 WHERE id = ?").bind(q.quote.id).run();
+  const before = calls.filter((c) => c.p === '/payment').length;
+  await post(`/quotes/${q.quote.id}/paid`, {});
+  assert(calls.filter((c) => c.p === '/payment').length === before, 'old paid invoice paid again');
+});
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+await mf.dispose();
+process.exit(fail ? 1 : 0);
