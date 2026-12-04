@@ -24,6 +24,10 @@ const mf = new Miniflare({
     calls.push({ method: req.method, p, body });
     const j = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
     if (p.endsWith('/pdf')) return new Response(new Uint8Array([37, 80, 68, 70, 45, 49]), { headers: { 'content-type': 'application/pdf' } });
+    if (p === '/query' && /TaxRate/.test(u.search)) return j({ QueryResponse: { TaxRate: [{ Id: 'r6', RateValue: 6 }, { Id: 'r0', RateValue: 0 }] } });
+    if (p === '/query' && /TaxCode/.test(u.search)) return j({ QueryResponse: { TaxCode: [
+      { Id: 'OB', Name: 'OB 6%', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r6' } }] } },
+      { Id: 'EX', Name: 'Exempt', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r0' } }] } }] } });
     if (p === '/query') return j({ QueryResponse: {} });
     if (p === '/customer') return j({ Customer: { Id: 'c1' } });
     if (p === '/estimate' && req.method === 'POST') return j({ Estimate: { Id: 'e1', DocNumber: '1001' } });
@@ -91,6 +95,22 @@ await t('an invoice made the old way (already paid) is never paid again', async 
   const before = calls.filter((c) => c.p === '/payment').length;
   await post(`/quotes/${q.quote.id}/paid`, {});
   assert(calls.filter((c) => c.p === '/payment').length === before, 'old paid invoice paid again');
+});
+
+await t('a quote without OB (private customer) still carries the 0% tax code, OB quotes carry OB', async () => {
+  await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('qbo_tax_code', 'OB')").run();
+  const o = await (await post('/orders', { name: 'Private Person' })).json();
+  const before = calls.filter((c) => c.p === '/estimate' && c.method === 'POST').length;
+  await post(`/orders/${o.id}/quote`, { lines: [{ description: 'Bat', qty: 1, unit_cents: 2750 }], tax: false });
+  const est = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
+  assert(est.length === before + 1, 'no estimate');
+  const line = JSON.parse(est[est.length - 1].body).Line[0];
+  assert(line.SalesItemLineDetail.TaxCodeRef && line.SalesItemLineDetail.TaxCodeRef.value === 'EX', JSON.stringify(line));
+  const o2 = await (await post('/orders', { name: 'Company NV' })).json();
+  await post(`/orders/${o2.id}/quote`, { lines: [{ description: 'Keychains', qty: 100, unit_cents: 300 }], tax: true });
+  const est2 = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
+  const line2 = JSON.parse(est2[est2.length - 1].body).Line[0];
+  assert(line2.SalesItemLineDetail.TaxCodeRef.value === 'OB', JSON.stringify(line2));
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

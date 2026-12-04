@@ -20,8 +20,7 @@ async function githubKeys(env, force = false) {
 
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 
-export async function verifyGithubToken(token, env, now = Date.now() / 1000) {
-  const repo = String(env.ASSISTANT_REPO || '');
+export async function verifyGithubToken(token, env, now = Date.now() / 1000, repo = String(env.ASSISTANT_REPO || '')) {
   if (!repo) return false;
   const parts = String(token || '').split('.');
   if (parts.length !== 3) return false;
@@ -51,4 +50,13 @@ export async function assistantKeyOk(request, env) {
   const m = (request.headers.get('Authorization') || '').match(/^Bearer\s+(\S+)$/);
   if (!m) return false;
   return verifyGithubToken(m[1], env).catch(() => false);
+}
+
+// The slicer runs in the public website repo (free Actions minutes) and may
+// only touch the weighing routes, nothing else in the back office.
+export async function slicerTokenOk(request, env) {
+  const repo = String(env.SLICER_REPO || '');
+  const m = (request.headers.get('Authorization') || '').match(/^Bearer\s+(\S+)$/);
+  if (!repo || !m) return false;
+  return verifyGithubToken(m[1], env, Date.now() / 1000, repo).catch(() => false);
 }

@@ -6,7 +6,7 @@ import { push, newOrderPush, ntfyTopic, createTopic, clearTopic } from './notify
 import { createPayment, fetchStatus, isMock } from './sentoo.js';
 import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchangeCode, GMAIL_SCOPES } from './gmail.js';
 import { getSetting, setSetting } from './settings.js';
-import { ASSISTANT, assistantKeyOk } from './assistant.js';
+import { ASSISTANT, assistantKeyOk, slicerTokenOk } from './assistant.js';
 import { buildBrief, maybeSendBrief, localParts } from './brief.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
@@ -115,6 +115,23 @@ async function ensureQuoteColumns(env) {
   quoteColumnsReady = true;
 }
 
+/**
+ * The company's 0% tax code, for quotes without OB (private customers: OB is
+ * only charged to companies). Picked once from QuickBooks and remembered:
+ * an exempt/zero/non named code first, otherwise any active code at 0%.
+ * Null when there is none, which is what the old behaviour sent anyway.
+ */
+async function zeroTaxCode(env, conf) {
+  const saved = await getSetting(env, 'qbo_zero_tax_code');
+  if (saved) return saved;
+  const codes = await qbo.taxCodes(env, conf).catch(() => []);
+  const zero = codes.filter((c) => !(c.pct > 0) && c.id !== String(conf.taxCode || ''));
+  const pick = zero.find((c) => /exempt|zero|non|0\s*%|vrij|free/i.test(c.name)) || zero[0];
+  if (!pick) return null;
+  await setSetting(env, 'qbo_zero_tax_code', pick.id);
+  return pick.id;
+}
+
 /** An unpaid invoice from the quote's estimate, for when Adrian asks for one. */
 async function makeInvoice(env, quoteId) {
   await ensureQuoteColumns(env);
@@ -133,6 +150,67 @@ async function makeInvoice(env, quoteId) {
   await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
     .bind(quote.order_id, 'quickbooks', 'Invoice ' + inv.number + ' created').run();
   return inv;
+}
+
+// ---- filament weight per file ------------------------------------------
+// A GitHub workflow slices every model file with PrusaSlicer (A1 settings)
+// and writes the grams back here. grams x price per gram is the floor price
+// Adrian sees on the order. weigh_status: null = waiting, 'done', 'failed'.
+const WEIGH_EXT = ['stl', 'obj', '3mf', 'step', 'stp'];
+const DEFAULT_PER_GRAM = 0.22;
+let weighColumnsReady = false;
+async function ensureWeighColumns(env) {
+  if (weighColumnsReady) return;
+  const cols = (await env.DB.prepare('PRAGMA table_info(order_files)').all()).results || [];
+  for (const [name, sql] of [
+    ['grams', 'ALTER TABLE order_files ADD COLUMN grams REAL'],
+    ['weigh_status', 'ALTER TABLE order_files ADD COLUMN weigh_status TEXT'],
+    ['weigh_note', 'ALTER TABLE order_files ADD COLUMN weigh_note TEXT'],
+  ]) {
+    if (cols.some((c) => c.name === name)) continue;
+    try { await env.DB.prepare(sql).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+  }
+  weighColumnsReady = true;
+}
+async function perGram(env) {
+  const v = Number(await getSetting(env, 'price_per_gram'));
+  return v > 0 ? v : DEFAULT_PER_GRAM;
+}
+const weighable = (name) => WEIGH_EXT.includes(String(name || '').toLowerCase().split('.').pop());
+
+/** The slicer's own small API. No customer details ever leave through here. */
+async function slicerRoutes(request, env, url) {
+  await ensureWeighColumns(env);
+  const p = url.pathname.replace(/^\/api\/slicer/, '');
+  if (p === '/pending' && request.method === 'GET') {
+    const rows = (await env.DB.prepare(
+      `SELECT id, filename, bytes FROM order_files WHERE weigh_status IS NULL ORDER BY id DESC LIMIT 200`,
+    ).all()).results.filter((f) => weighable(f.filename)).slice(0, 8);
+    return json({ files: rows.map((f) => ({ id: f.id, ext: f.filename.toLowerCase().split('.').pop(), bytes: f.bytes })) });
+  }
+  const m = p.match(/^\/files\/(\d+)$/);
+  if (m) {
+    const row = await env.DB.prepare('SELECT * FROM order_files WHERE id = ?').bind(Number(m[1])).first();
+    if (!row || !weighable(row.filename)) return bad('No such file', 404);
+    if (request.method === 'GET') {
+      const obj = await env.FILES.get(row.r2_key);
+      if (!obj) return bad('File missing from storage', 404);
+      return new Response(obj.body, { headers: { 'content-type': 'application/octet-stream' } });
+    }
+    if (request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const grams = Number(body.grams);
+      if (body.error || !(grams > 0) || grams > 100000) {
+        await env.DB.prepare("UPDATE order_files SET weigh_status = 'failed', weigh_note = ? WHERE id = ?")
+          .bind(String(body.error || 'no weight').slice(0, 200), row.id).run();
+        return json({ ok: true, status: 'failed' });
+      }
+      await env.DB.prepare("UPDATE order_files SET grams = ?, weigh_status = 'done', weigh_note = ? WHERE id = ?")
+        .bind(Math.round(grams * 100) / 100, String(body.note || '').slice(0, 200), row.id).run();
+      return json({ ok: true, status: 'done' });
+    }
+  }
+  return bad('Unknown slicer route', 404);
 }
 
 // "50", "50.5", "1,250.00" or "1.250,00" -> cents. Blank -> null. Nonsense -> false.
@@ -416,7 +494,9 @@ async function syncEstimate(env, quoteId) {
       currency: conf.currency || null,
       // A quote that charges no OB must not carry the OB code into QuickBooks
       // either, or the books would show tax the customer was never asked for.
-      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : null,
+      // But this QuickBooks company insists every line has *a* tax code, so a
+      // no-OB quote (private customers) gets the company's own 0% code.
+      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : await zeroTaxCode(env, conf),
       customerEmail: realEmail(customer.email),
     });
     await env.DB.prepare('UPDATE quotes SET qbo_estimate_id = ?, qbo_estimate_no = ?, qbo_error = NULL WHERE id = ?')
@@ -629,6 +709,20 @@ export async function adminRoutes(request, env, url, email) {
       return json({ ok: true, brief, devices: sent });
     }
     return json({ ok: true, off: (await getSetting(env, 'brief_off')) === '1' });
+  }
+
+  if (p === '/pricing' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const v = Number(String(body.per_gram ?? '').replace(',', '.'));
+    if (!(v > 0 && v < 100)) return bad('Price per gram must be a number like 0.22');
+    await setSetting(env, 'price_per_gram', String(v));
+    return json({ ok: true, per_gram: v });
+  }
+  const reweigh = p.match(/^\/files\/(\d+)\/weigh$/);
+  if (reweigh && method === 'POST') {
+    await ensureWeighColumns(env);
+    await env.DB.prepare('UPDATE order_files SET weigh_status = NULL, grams = NULL, weigh_note = NULL WHERE id = ?').bind(Number(reweigh[1])).run();
+    return json({ ok: true });
   }
 
   if (p === '/todo' && method === 'GET') {
@@ -955,6 +1049,7 @@ export async function adminRoutes(request, env, url, email) {
        FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?`,
     ).bind(id).first();
     if (!order) return bad('No such order', 404);
+    await ensureWeighColumns(env);
     const [files, events, quotes] = await Promise.all([
       env.DB.prepare('SELECT * FROM order_files WHERE order_id = ? ORDER BY id').bind(id).all(),
       env.DB.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY id DESC').bind(id).all(),
@@ -973,7 +1068,7 @@ export async function adminRoutes(request, env, url, email) {
     ).all();
     const taxPct = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'tax_rate_pct'").first())?.value || 0);
     return json({
-      order, files: files.results, events: events.results, quotes: quotes.results,
+      order, files: files.results, events: events.results, quotes: quotes.results, per_gram: await perGram(env),
       lines, history: history.results, gmail: await gmailReady(env),
       prices: priceList.results, taxPct,
     });
@@ -1538,6 +1633,10 @@ export default {
         const headers = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' };
         if (!who) return new Response(LOGIN_HTML, { headers });
         return new Response(ADMIN_HTML, { headers });
+      }
+      if (path.startsWith('/api/slicer/')) {
+        if (!(await slicerTokenOk(request, env))) return json({ error: 'Not authorised' }, 403);
+        return slicerRoutes(request, env, url);
       }
       if (path.startsWith('/api/admin/')) {
         const who = await whoIs(request, env);

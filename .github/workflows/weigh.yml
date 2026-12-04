@@ -1,0 +1,42 @@
+# Weighs uploaded models for the back office: grams of filament per file with
+# PrusaSlicer on A1 settings, so each order shows a floor price.
+# Lives in this public repo because Actions minutes are free here. The back
+# office only accepts this repo's token (on main) for /api/slicer/*, and the
+# logs show counts only, never file names or customers.
+
+name: Weigh uploaded models
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: weigh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  weigh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/slicer
+      - name: Anything waiting?
+        id: check
+        run: python3 .github/slicer/run.py check
+      - name: Install PrusaSlicer
+        if: steps.check.outputs.pending != '0'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends prusa-slicer > /dev/null
+      - name: Weigh
+        if: steps.check.outputs.pending != '0'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 .github/slicer/run.py

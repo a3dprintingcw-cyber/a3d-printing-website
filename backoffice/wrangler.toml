@@ -50,6 +50,9 @@ MAX_UPLOAD_MB = "50"
 # Claude's inbox: workflows in this repo, on main, can add orders and files.
 # GitHub signs each request (OIDC), so there is no key to keep secret.
 ASSISTANT_REPO = "a3dprintingcw-cyber/a3d-inbox"
+# The weighing workflow (PrusaSlicer) runs in this public repo, where Actions
+# minutes are free. Its token only opens /api/slicer/*, nothing else.
+SLICER_REPO = "a3dprintingcw-cyber/a3d-printing-website"
 # Cloudflare Access team domain, e.g. "a3dprinting" for a3dprinting.cloudflareaccess.com
 CF_ACCESS_TEAM = "a3dprinting"
 CF_ACCESS_AUD = "cb630e81ffe72821523d4d21aa30806b056d68cc2c3feee4865ffedb7cf314ca"

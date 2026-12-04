@@ -745,12 +745,27 @@ function orderDetail(id) {
 
     html += '<h2>Files</h2>';
     if (d.files.length) {
+      var ppg = d.per_gram || 0.22, gTotal = 0, gCount = 0, gWait = 0;
       html += '<div class="scroll"><table>';
       d.files.forEach(function (f) {
+        var model = /\.(stl|obj|3mf|step|stp)$/i.test(f.filename), w = '';
+        if (model && f.weigh_status === 'done' && f.grams) {
+          gTotal += f.grams; gCount++;
+          w = '<b>' + Math.round(f.grams) + ' g</b> &middot; min ' + CUR + ' ' + (f.grams * ppg).toFixed(2);
+        } else if (model && f.weigh_status === 'failed') {
+          w = '<span class="muted" title="' + esc(f.weigh_note || '') + '">could not weigh</span>';
+        } else if (model) {
+          gWait++; w = '<span class="muted">weighing&hellip;</span>';
+        }
         html += '<tr><td><a class="linkish" href="/api/admin/files/' + f.id + '">' + esc(f.filename) + '</a></td>' +
+          '<td class="right">' + w + '</td>' +
           '<td class="right muted">' + (f.bytes > 1048576 ? (f.bytes / 1048576).toFixed(1) + ' MB' : Math.round(f.bytes / 1024) + ' KB') + '</td></tr>';
       });
       html += '</table></div>';
+      if (gCount) {
+        html += '<p style="margin:8px 0 0"><b>Baseline: ' + Math.round(gTotal) + ' g &rarr; minimum ' + CUR + ' ' + (gTotal * ppg).toFixed(2) + '</b>' +
+          ' <span class="muted">(' + ppg + ' per gram, one of each file' + (gWait ? ', ' + gWait + ' still weighing' : '') + ')</span></p>';
+      }
     } else {
       html += '<p class="muted">No files uploaded with this request.</p>';
     }
