@@ -69,3 +69,10 @@ SENTOO_MODE = "mock"
 #   GMAIL_CLIENT_ID     Google Cloud OAuth client
 #   GMAIL_CLIENT_SECRET
 #   GMAIL_REFRESH_TOKEN one-time consent by Adrian, then it refreshes itself
+
+# The Stock Room's database (stock.a3dprinting.com, same Cloudflare account).
+# Confirmed orders become Stock Room jobs; jobs marked Done move the order to ready.
+[[d1_databases]]
+binding = "STOCK_DB"
+database_name = "a3d-stock"
+database_id = "2e306c30-de15-49ca-a3a4-d1aa5e842ab2"

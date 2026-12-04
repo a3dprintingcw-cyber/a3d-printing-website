@@ -45,6 +45,7 @@ jobs:
           node test-brief.mjs
           node test-weigh.mjs
           node test-weekly.mjs
+          node test-stock.mjs
 
       - name: Deploy
         run: npx wrangler deploy

@@ -9,6 +9,7 @@ import { getSetting, setSetting } from './settings.js';
 import { ASSISTANT, assistantKeyOk, slicerTokenOk } from './assistant.js';
 import { buildBrief, maybeSendBrief, localParts } from './brief.js';
 import { buildWeekly, maybeSendWeekly } from './weekly.js';
+import { pushJob, cancelJob, pullDone } from './stocklink.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
 
@@ -1113,6 +1114,8 @@ export async function adminRoutes(request, env, url, email) {
         .bind(body.status, id).run();
       await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
         .bind(id, 'status', `Moved to ${body.status}`).run();
+      if (['approved', 'printing'].includes(body.status)) await pushJob(env, id);
+      if (['lost', 'closed'].includes(body.status)) await cancelJob(env, id);
     }
     if (body.note) {
       await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
@@ -1577,6 +1580,7 @@ export default {
       loadRows: () => todoRows(env),
       notify: (m) => notifyDevices(env, m),
     }).catch((err) => console.log('brief failed', err.message)));
+    ctx.waitUntil(pullDone(env).catch((err) => console.log('stock sync failed', err.message)));
     ctx.waitUntil(maybeSendWeekly(env, Date.now(), {
       loadMoney: () => weeklyMoney(env),
       notify: (m) => notifyDevices(env, m),
