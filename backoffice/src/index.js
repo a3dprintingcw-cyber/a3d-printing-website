@@ -115,6 +115,23 @@ async function ensureQuoteColumns(env) {
   quoteColumnsReady = true;
 }
 
+/**
+ * The company's 0% tax code, for quotes without OB (private customers: OB is
+ * only charged to companies). Picked once from QuickBooks and remembered:
+ * an exempt/zero/non named code first, otherwise any active code at 0%.
+ * Null when there is none, which is what the old behaviour sent anyway.
+ */
+async function zeroTaxCode(env, conf) {
+  const saved = await getSetting(env, 'qbo_zero_tax_code');
+  if (saved) return saved;
+  const codes = await qbo.taxCodes(env, conf).catch(() => []);
+  const zero = codes.filter((c) => !(c.pct > 0) && c.id !== String(conf.taxCode || ''));
+  const pick = zero.find((c) => /exempt|zero|non|0\s*%|vrij|free/i.test(c.name)) || zero[0];
+  if (!pick) return null;
+  await setSetting(env, 'qbo_zero_tax_code', pick.id);
+  return pick.id;
+}
+
 /** An unpaid invoice from the quote's estimate, for when Adrian asks for one. */
 async function makeInvoice(env, quoteId) {
   await ensureQuoteColumns(env);
@@ -416,7 +433,9 @@ async function syncEstimate(env, quoteId) {
       currency: conf.currency || null,
       // A quote that charges no OB must not carry the OB code into QuickBooks
       // either, or the books would show tax the customer was never asked for.
-      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : null,
+      // But this QuickBooks company insists every line has *a* tax code, so a
+      // no-OB quote (private customers) gets the company's own 0% code.
+      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : await zeroTaxCode(env, conf),
       customerEmail: realEmail(customer.email),
     });
     await env.DB.prepare('UPDATE quotes SET qbo_estimate_id = ?, qbo_estimate_no = ?, qbo_error = NULL WHERE id = ?')
