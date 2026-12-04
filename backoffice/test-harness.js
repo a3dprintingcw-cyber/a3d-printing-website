@@ -12,4 +12,7 @@ export default {
     }
     return worker.fetch(request, env, ctx);
   },
+  scheduled(event, env, ctx) {
+    return worker.scheduled(event, env, ctx);
+  },
 };
