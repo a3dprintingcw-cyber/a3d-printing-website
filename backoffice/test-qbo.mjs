@@ -29,6 +29,7 @@ const mf = new Miniflare({
       { Id: 'OB', Name: 'OB 6%', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r6' } }] } },
       { Id: 'EX', Name: 'Exempt', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r0' } }] } }] } });
     if (p === '/query') return j({ QueryResponse: {} });
+    if (p === '/preferences') return j({ Preferences: { SalesFormsPrefs: { DefaultCustomerMessage: 'Pay to MCB account TEST-BANK-LINE, A3D Printing' } } });
     if (p === '/customer') return j({ Customer: { Id: 'c1' } });
     if (p === '/estimate' && req.method === 'POST') return j({ Estimate: { Id: 'e1', DocNumber: '1001' } });
     if (p === '/estimate/e1') return j({ Estimate: { CustomerRef: { value: 'c1' }, Line: [{ DetailType: 'SalesItemLineDetail', Amount: 250, Description: 'Coasters', SalesItemLineDetail: {} }] } });
@@ -111,6 +112,12 @@ await t('a quote without OB (private customer) still carries the 0% tax code, OB
   const est2 = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
   const line2 = JSON.parse(est2[est2.length - 1].body).Line[0];
   assert(line2.SalesItemLineDetail.TaxCodeRef.value === 'OB', JSON.stringify(line2));
+});
+
+await t("the estimate keeps Adrian's default message (bank details) and adds our reference under it", async () => {
+  const est = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
+  const memo = JSON.parse(est[est.length - 1].body).CustomerMemo.value;
+  assert(memo.startsWith('Pay to MCB account TEST-BANK-LINE') && /A3D reference A3D-\d{4}$/.test(memo), memo);
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

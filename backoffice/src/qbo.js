@@ -301,7 +301,23 @@ export async function preferences(env, conf) {
     multiCurrency: !!cur.MultiCurrencyEnabled,
     taxPerLine: !!tax.UsingSalesTax,
     defaultTaxCode: (tax.PartnerTaxEnabled && tax.TaxGroupCodeRef && tax.TaxGroupCodeRef.value) || '',
+    customerMessage: ((p.SalesFormsPrefs || {}).DefaultCustomerMessage || '').trim(),
   };
+}
+
+/**
+ * The "message to customer" on estimates and invoices. Adrian keeps his bank
+ * details in QuickBooks' default message (Settings > Sales > Messages), and an
+ * API-made transaction does not get that default by itself, so we copy it in
+ * and put our reference under it. Never replace it: that hid his bank details.
+ * QuickBooks caps the memo at 1000 characters.
+ */
+export async function customerMemo(env, conf, ref) {
+  let base = '';
+  try { base = (await preferences(env, conf)).customerMessage; } catch (e) { /* reference alone is better than no document */ }
+  const tail = 'A3D reference ' + ref;
+  const text = base ? base + '\n\n' + tail : tail;
+  return { value: text.slice(0, 1000) };
 }
 
 /**
@@ -436,7 +452,7 @@ export async function createEstimate(env, conf, { customerId, lines, ref, validU
   const body = {
     CustomerRef: { value: customerId },
     Line: toLines(lines, taxCode),
-    CustomerMemo: { value: 'A3D reference ' + ref },
+    CustomerMemo: await customerMemo(env, conf, ref),
     ...(validUntil ? { ExpirationDate: String(validUntil).slice(0, 10) } : {}),
     ...(customerEmail ? { BillEmail: { Address: customerEmail } } : {}),
     ...(currency ? { CurrencyRef: { value: currency } } : {}),
