@@ -8,6 +8,7 @@ import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchange
 import { getSetting, setSetting } from './settings.js';
 import { ASSISTANT, assistantKeyOk, slicerTokenOk } from './assistant.js';
 import { buildBrief, maybeSendBrief, localParts } from './brief.js';
+import { buildWeekly, maybeSendWeekly } from './weekly.js';
 import * as qbo from './qbo.js';
 import { ADMIN_HTML } from './admin-html.js';
 
@@ -610,6 +611,49 @@ async function todoRows(env) {
   return rows.results;
 }
 
+/** Orders with their value and what came in, and one line per payment. Shared by the Money tab and the Friday report. */
+async function moneyRows(env) {
+    const rows = (await env.DB.prepare(
+    `SELECT o.id, o.ref, o.mode, o.status, o.source, o.notes, o.price_cents, o.payment, o.created_at, o.updated_at,
+            c.id customer_id, c.name customer_name, c.company customer_company,
+            (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents,
+            (SELECT SUM(q.total_cents) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_cents,
+            (SELECT MAX(q.paid_at) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_at,
+            (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid in full') full_at,
+            (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid half') half_at
+     FROM orders o JOIN customers c ON c.id = o.customer_id`,
+  ).all()).results;
+  // One line per payment: [date, cents, order].
+  const payments = [];
+  const orders = rows.map((o) => {
+    const value = o.price_cents || o.quote_cents || o.quote_paid_cents || 0;
+    let received = 0;
+    if (o.quote_paid_cents) {
+      received = o.quote_paid_cents;
+      payments.push({ at: o.quote_paid_at, cents: received, how: 'Paid online', o });
+    } else if (o.payment === 'full' && value) {
+      received = value;
+      payments.push({ at: o.full_at || o.updated_at, cents: value, how: 'Paid', o });
+    } else if (o.payment === 'half' && value) {
+      received = Math.round(value / 2);
+      payments.push({ at: o.half_at || o.updated_at, cents: received, how: 'Paid half', o });
+    }
+    return { ...o, value, received };
+  });
+  const what = (o) => o.mode === 'dev' ? 'Web / app' : ((String(o.notes || '').match(/^Order: ([^\n]+)/) || [])[1] || 'Other 3D prints');
+  return { orders, payments, what };
+}
+
+/** The Friday report's view of the money: plain rows for weekly.js. */
+async function weeklyMoney(env) {
+  const { orders, payments, what } = await moneyRows(env);
+  const name = (o) => o.customer_company || o.customer_name;
+  return {
+    orders: orders.map((o) => ({ ref: o.ref, name: name(o), what: what(o), value: o.value, received: o.received, status: o.status, created_at: o.created_at })),
+    payments: payments.map((x) => ({ at: x.at, cents: x.cents, ref: x.o.ref, name: name(x.o), what: what(x.o) })),
+  };
+}
+
 // ----------------------------------------------------------------- admin API
 
 export async function adminRoutes(request, env, url, email) {
@@ -622,40 +666,13 @@ export async function adminRoutes(request, env, url, email) {
   // quote was paid online (on its paid date), or when the order was marked
   // Paid / Paid half by hand (on the date that was tapped).
   if (p === '/money' && method === 'GET') {
-    const rows = (await env.DB.prepare(
-      `SELECT o.id, o.ref, o.mode, o.status, o.source, o.notes, o.price_cents, o.payment, o.created_at, o.updated_at,
-              c.id customer_id, c.name customer_name, c.company customer_company,
-              (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents,
-              (SELECT SUM(q.total_cents) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_cents,
-              (SELECT MAX(q.paid_at) FROM quotes q WHERE q.order_id = o.id AND q.paid_at IS NOT NULL) quote_paid_at,
-              (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid in full') full_at,
-              (SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.detail = 'Paid half') half_at
-       FROM orders o JOIN customers c ON c.id = o.customer_id`,
-    ).all()).results;
-    // One line per payment: [date, cents, order].
-    const payments = [];
-    const orders = rows.map((o) => {
-      const value = o.price_cents || o.quote_cents || o.quote_paid_cents || 0;
-      let received = 0;
-      if (o.quote_paid_cents) {
-        received = o.quote_paid_cents;
-        payments.push({ at: o.quote_paid_at, cents: received, how: 'Paid online', o });
-      } else if (o.payment === 'full' && value) {
-        received = value;
-        payments.push({ at: o.full_at || o.updated_at, cents: value, how: 'Paid', o });
-      } else if (o.payment === 'half' && value) {
-        received = Math.round(value / 2);
-        payments.push({ at: o.half_at || o.updated_at, cents: received, how: 'Paid half', o });
-      }
-      return { ...o, value, received };
-    });
+    const { orders, payments, what } = await moneyRows(env);
     const year = Number(url.searchParams.get('year')) || new Date().getUTCFullYear();
     const yearOf = (iso) => Number(String(iso || '').slice(0, 4));
     const monthOf = (iso) => Number(String(iso || '').slice(5, 7)) - 1;
     const years = [...new Set([new Date().getUTCFullYear(), ...orders.map((o) => yearOf(o.created_at)), ...payments.map((x) => yearOf(x.at))])]
       .filter(Boolean).sort((a, b) => b - a);
     const received = Array(12).fill(0), booked = Array(12).fill(0), count = Array(12).fill(0);
-    const what = (o) => o.mode === 'dev' ? 'Web / app' : ((String(o.notes || '').match(/^Order: ([^\n]+)/) || [])[1] || 'Other 3D prints');
     const bySource = {}, byWhat = {}, byCustomer = {};
     for (const x of payments) {
       if (yearOf(x.at) !== year) continue;
@@ -695,6 +712,19 @@ export async function adminRoutes(request, env, url, email) {
 
   // The to-do list: everything that still needs doing, soonest first, then
   // what is printed and waiting to be picked up.
+  if (p === '/weekly' && method === 'GET') {
+    return json({ report: buildWeekly(await weeklyMoney(env), Date.now()), off: (await getSetting(env, 'weekly_off')) === '1' });
+  }
+  if (p === '/weekly' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if ('off' in body) await setSetting(env, 'weekly_off', body.off ? '1' : null);
+    if (body.send_now) {
+      const r = buildWeekly(await weeklyMoney(env), Date.now());
+      return json({ ok: true, report: r, devices: await notifyDevices(env, { title: r.title, body: r.body, url: '/admin' }) });
+    }
+    return json({ ok: true, off: (await getSetting(env, 'weekly_off')) === '1' });
+  }
+
   if (p === '/brief' && method === 'GET') {
     const today = localParts(Date.now()).day;
     return json({ today, brief: buildBrief(await todoRows(env), today), off: (await getSetting(env, 'brief_off')) === '1' });
@@ -1547,6 +1577,10 @@ export default {
       loadRows: () => todoRows(env),
       notify: (m) => notifyDevices(env, m),
     }).catch((err) => console.log('brief failed', err.message)));
+    ctx.waitUntil(maybeSendWeekly(env, Date.now(), {
+      loadMoney: () => weeklyMoney(env),
+      notify: (m) => notifyDevices(env, m),
+    }).catch((err) => console.log('weekly failed', err.message)));
     ctx.waitUntil((async () => {
       const pending = await env.DB.prepare(
         `SELECT * FROM quotes

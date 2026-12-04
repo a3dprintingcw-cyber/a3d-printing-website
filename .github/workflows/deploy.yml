@@ -44,6 +44,7 @@ jobs:
           node test-qbo.mjs
           node test-brief.mjs
           node test-weigh.mjs
+          node test-weekly.mjs
 
       - name: Deploy
         run: npx wrangler deploy
