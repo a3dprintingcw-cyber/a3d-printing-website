@@ -7,6 +7,8 @@ about the files is printed: only counts.
 import json, os, subprocess, sys, tempfile, urllib.request
 
 API = 'https://app.a3dprinting.com/api/slicer'
+# Cloudflare turns away Python's default user agent, so say who we are.
+UA = 'a3d-weigh/1.0 (+https://github.com/a3dprintingcw-cyber/a3d-printing-website)'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -17,7 +19,7 @@ def token():
 
 
 def call(tok, path, body=None, raw=False):
-    req = urllib.request.Request(API + path, headers={'Authorization': 'Bearer ' + tok, 'content-type': 'application/json'},
+    req = urllib.request.Request(API + path, headers={'Authorization': 'Bearer ' + tok, 'content-type': 'application/json', 'User-Agent': UA},
                                  data=json.dumps(body).encode() if body is not None else None)
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read() if raw else json.load(r)
@@ -28,7 +30,7 @@ def main(mode):
         tok = token()
         files = call(tok, '/pending')['files']
     except Exception as e:  # back office down or not deployed yet: try again next run
-        print('back office not reachable:', type(e).__name__)
+        print('back office not reachable:', type(e).__name__, getattr(e, 'code', ''))
         files = []
         if mode != 'check':
             return
