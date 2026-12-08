@@ -170,7 +170,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .chips input:checked + span { background:var(--blue); border-color:var(--blue); color:#fff; }
   .quick-dates { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
   /* ---- order lists (to-do and orders): one clean table style ---- */
-  .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin:4px 0 22px; }
+  .kpis { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:4px 0 22px; }
   .kpi { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; text-decoration:none; color:inherit; display:block; }
   .kpi b { display:block; font-size:22px; line-height:1.15; font-variant-numeric:tabular-nums; }
   .kpi span { font-size:12px; color:var(--ink-soft); font-weight:600; }
@@ -178,7 +178,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .ol { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:18px; }
   .ol-title { display:flex; align-items:center; gap:8px; padding:11px 16px; font-size:12.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); background:var(--paper-soft); border-bottom:1px solid var(--border); }
   .ol-title .n { font-weight:700; letter-spacing:0; background:var(--card); border:1px solid var(--border); border-radius:999px; padding:0 8px; font-size:11.5px; }
-  .ol-title.late { color:var(--bad); } .ol-title.today { color:var(--blue); }
+  .ol-title.late { color:var(--bad); } .ol-title.today { color:var(--blue); } .ol-title.quoted { color:#7c3aed; }
   .ol table { width:100%; border-collapse:collapse; table-layout:fixed; }
   .ol col.w-due { width:118px; } .ol col.w-cus { width:19%; } .ol col.w-amt { width:118px; } .ol col.w-pay { width:112px; }
   .ol col.w-st { width:142px; } .ol col.w-crt { width:92px; } .ol col.w-act { width:250px; }
@@ -198,6 +198,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .ol th.r { text-align:right; }
   .ol .c-act { text-align:right; white-space:nowrap; }
   .ol .c-act button { padding:7px 12px; font-size:13px; border-radius:8px; }
+  .ol .c-act button + button { margin-left:6px; }
   .ol .c-act select { padding:6px 8px; font-size:13px; border-radius:8px; margin-left:6px; width:auto; }
   .st, .py { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
   .st::before, .py::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
@@ -459,7 +460,8 @@ function orders() {
   api('/orders?status=all&q=' + encodeURIComponent(q)).then(function (d) {
     var all = d.orders.filter(function (o) { return kind === 'all' || (kind === 'dev' ? o.mode === 'dev' : o.mode !== 'dev'); });
     var TABS = [
-      ['open', 'Open', function (o) { return ['new', 'quoted', 'approved', 'printing'].indexOf(o.status) !== -1; }],
+      ['open', 'Open', function (o) { return ['new', 'approved', 'printing'].indexOf(o.status) !== -1; }],
+      ['quoted', 'Quoted', function (o) { return o.status === 'quoted'; }],
       ['ready', 'Ready', function (o) { return o.status === 'ready'; }],
       ['unpaid', 'Awaiting payment', function (o) { return o.status === 'delivered' && o.payment !== 'full' && amountOf(o) > 0; }],
       ['done', 'Completed', function (o) { return ['paid', 'closed'].indexOf(o.status) !== -1 || (o.status === 'delivered' && (o.payment === 'full' || !amountOf(o))); }],
@@ -479,7 +481,8 @@ function orders() {
       (q ? '<button class="ghost" onclick="clearFilter()">Clear</button>' : '') + '</div>';
     var pick = TABS.filter(function (t) { return t[0] === tab; })[0] || TABS[0];
     var list = all.filter(pick[2]);
-    html += list.length ? olTable('', '', list, { created: true, actions: false }) :
+    if (tab === 'quoted' && list.length) html += '<p class="muted" style="margin:0 0 10px">Waiting on the customer. When they say yes, press Move to accepted and it goes to your to-do.</p>';
+    html += list.length ? olTable('', '', list, { created: true, actions: tab === 'quoted' }) :
       '<div class="card"><p class="muted" style="margin:0">' + (q ? 'No orders match that search.' : 'Nothing here.') + '</p></div>';
     if (d.orders.length >= 200) html += '<p class="muted">Showing the newest 200. Use the search box to find older ones.</p>';
     view.innerHTML = html;
@@ -536,7 +539,7 @@ function detailsOf(o) {
 }
 
 // ---------------------------------------------------------------- to-do list
-var STAGE = { 'new': 'New', quoted: 'Quoted', approved: 'Approved', printing: 'In progress', ready: 'Ready for pickup', delivered: 'Delivered', paid: 'Paid', closed: 'Closed', lost: 'Lost' };
+var STAGE = { 'new': 'New', quoted: 'Quoted', approved: 'Accepted', printing: 'In progress', ready: 'Ready for pickup', delivered: 'Delivered', paid: 'Paid', closed: 'Closed', lost: 'Lost' };
 function stagePill(o) { return '<span class="st s-' + esc(o.status) + '">' + esc(STAGE[o.status] || o.status) + '</span>'; }
 function amountOf(o) { return o.price_cents || o.quote_cents || 0; }
 function payPill(o) {
@@ -554,7 +557,8 @@ function amountCell(o) {
 // The one thing to do next, so each order has one obvious button.
 function nextStep(o) {
   var dev = o.mode === 'dev';
-  if (['new', 'quoted', 'approved'].indexOf(o.status) !== -1) return { to: 'printing', label: dev ? 'Start work' : 'Start printing' };
+  if (o.status === 'quoted') return { to: 'approved', label: 'Move to accepted' };
+  if (['new', 'approved'].indexOf(o.status) !== -1) return { to: 'printing', label: dev ? 'Start work' : 'Start printing' };
   if (o.status === 'printing') return { to: 'ready', label: dev ? 'Mark finished' : 'Mark printed' };
   if (o.status === 'ready') return { to: 'delivered', label: dev ? 'Mark delivered' : 'Picked up' };
   return null;
@@ -562,6 +566,9 @@ function nextStep(o) {
 function actionCell(o) {
   var n = nextStep(o);
   var h = n ? '<button class="primary" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + '</button>' : '';
+  if (o.status === 'quoted') {
+    return h + '<button class="ghost" title="Customer said no" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'lost\'})">Lost</button>';
+  }
   var cur = o.status === 'paid' ? 'full' : (o.payment || '');
   h += '<select onclick="event.stopPropagation()" onchange="todoSet(' + o.id + ',{payment:this.value})" title="Payment">' +
     '<option value=""' + (cur === '' ? ' selected' : '') + '>Unpaid</option>' +
@@ -607,8 +614,9 @@ function olTable(title, cls, list, opts) {
 }
 function todoGroups(list) {
   var today = dayOffset(0), tomorrow = dayOffset(1), week = dayOffset(7);
-  var g = { late: [], today: [], tomorrow: [], week: [], later: [], nodate: [], ready: [], unpaid: [] };
+  var g = { late: [], today: [], tomorrow: [], week: [], later: [], nodate: [], ready: [], unpaid: [], quoted: [] };
   list.forEach(function (o) {
+    if (o.status === 'quoted') return g.quoted.push(o);
     if (o.status === 'delivered') return g.unpaid.push(o);
     if (o.status === 'ready') return g.ready.push(o);
     if (!o.due_date) return g.nodate.push(o);
@@ -624,7 +632,7 @@ function todoKpis(list) {
   var g = todoGroups(list), owed = 0;
   list.forEach(function (o) {
     var v = amountOf(o);
-    if (!v || o.payment === 'full') return;
+    if (!v || o.payment === 'full' || o.status === 'quoted') return;
     owed += o.payment === 'half' ? v - Math.round(v / 2) : v;
   });
   return '<div class="kpis">' +
@@ -632,6 +640,7 @@ function todoKpis(list) {
     '<div class="kpi blue"><b>' + g.today.length + '</b><span>Due today</span></div>' +
     '<div class="kpi"><b>' + (g.tomorrow.length + g.week.length) + '</b><span>Due this week</span></div>' +
     '<div class="kpi ok"><b>' + g.ready.length + '</b><span>Ready for pickup</span></div>' +
+    '<a class="kpi" style="text-decoration:none;color:inherit;cursor:pointer" href="#/orders" onclick="sessionStorage.setItem(\'a3d.tab\',\'quoted\')"><b>' + g.quoted.length + '</b><span>Quotes waiting &rsaquo;</span></a>' +
     '<div class="kpi warn"><b>' + money(owed) + '</b><span>Still to collect</span></div></div>';
 }
 function todoHtml(list, compact) {
@@ -644,7 +653,7 @@ function todoHtml(list, compact) {
   sections.forEach(function (sec) {
     var items = g[sec[0]];
     if (!items.length) return;
-    if (compact && ['later', 'ready', 'unpaid'].indexOf(sec[0]) !== -1) return;
+    if (compact && ['later', 'ready', 'unpaid', 'quoted'].indexOf(sec[0]) !== -1) return;
     html += olTable(sec[1], sec[2], compact ? items.slice(0, 6) : items);
     shown += items.length;
   });
@@ -654,7 +663,7 @@ function todoHtml(list, compact) {
 function todo() {
   api('/todo').then(function (d) {
     window._todoBack = 'todo';
-    view.innerHTML = '<div class="head"><div><h1>To-do</h1><p class="sub">' + d.orders.length + ' open orders, soonest first.</p></div>' +
+    view.innerHTML = '<div class="head"><div><h1>To-do</h1><p class="sub">' + d.orders.filter(function (o) { return o.status !== 'quoted'; }).length + ' orders to work on, soonest first. Quotes wait in Orders until the customer says yes.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">+ New order</button></div></div>' +
       todoKpis(d.orders) + todoHtml(d.orders, false);
   }).catch(showError);
