@@ -626,3 +626,18 @@ export async function transfer(env, conf, { fromId, toId, amount, date, note }) 
   } });
   return { id: String(j.Transfer.Id) };
 }
+
+/**
+ * An invoice straight from lines, for one share of an order that several
+ * customers pay together (four padel clubs splitting one tournament's trophies).
+ */
+export async function createInvoice(env, conf, { customerId, lines, ref, currency, taxCode }) {
+  const body = {
+    CustomerRef: { value: customerId },
+    Line: toLines(lines, taxCode),
+    CustomerMemo: await customerMemo(env, conf, ref),
+    ...(currency ? { CurrencyRef: { value: currency } } : {}),
+  };
+  const j = await api(env, conf, '/invoice', { method: 'POST', body });
+  return { id: j.Invoice.Id, number: j.Invoice.DocNumber || j.Invoice.Id, total: j.Invoice.TotalAmt };
+}
