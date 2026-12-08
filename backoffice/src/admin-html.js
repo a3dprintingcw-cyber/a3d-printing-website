@@ -15,7 +15,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
 <link rel="apple-touch-icon" href="https://a3dprinting.com/assets/img/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="A3D Office">
-<meta name="theme-color" content="#0d0f13">
+<meta name="theme-color" content="#07090a">
 <link rel="icon" type="image/png" href="/assets/img/favicon-32.png">
 <style>
   :root {
@@ -365,6 +365,44 @@ export const ADMIN_HTML = String.raw`<!doctype html>
     .findbtn { position:absolute; top:8px; right:12px; width:auto; margin:0; padding:6px 10px; } .findbtn kbd, .findbtn span { display:none; }
     .ol .c-act .wabtn { margin-left:6px; }
   }
+  /* ---- Futuristic dark theme, A3D blue. Always dark. ---- */
+  :root {
+    --blue:#3d7bff; --blue-dark:#8fb4ff; --blue-light:#3d7bff24;
+    --ink:#f3f7ea; --ink-soft:#8d9684; --paper:#07090a; --paper-soft:#0c0f10;
+    --card:#101415; --border:#20272a; --ok:#3dffa0; --warn:#ffc53d; --bad:#ff4d6a;
+    --radius:16px; color-scheme:dark;
+  }
+  body { background:
+      radial-gradient(900px 500px at 85% -10%, #3d7bff14, transparent 60%),
+      radial-gradient(700px 500px at 0% 100%, #2ee6ff12, transparent 60%),
+      linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 100% 44px,
+      linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 44px 100%,
+      var(--paper); background-attachment:fixed; }
+  .side { background:#0a0d0ecc; backdrop-filter:blur(14px); }
+  .brand { text-transform:uppercase; letter-spacing:.14em; font-size:14px; }
+  .brand span { color:var(--blue); text-shadow:0 0 18px #3d7bff88; }
+  h1 { font-size:28px; letter-spacing:-.03em; }
+  h1::before { content:""; display:inline-block; width:8px; height:8px; margin-right:12px; border-radius:2px; background:var(--blue); box-shadow:0 0 14px var(--blue); vertical-align:middle; transform:rotate(45deg); }
+  .nav a { border-radius:10px; letter-spacing:.01em; border:1px solid transparent; }
+  .nav a:hover { background:#ffffff08; }
+  .nav a.on, .seg a.on { background:var(--blue); color:#fff; box-shadow:0 0 22px #3d7bff44; }
+  button { border-radius:10px; background:#ffffff06; color:var(--ink); }
+  button.primary { background:var(--blue); color:#fff; font-weight:800; box-shadow:0 0 0 1px #3d7bff, 0 6px 26px #3d7bff3d; }
+  .card, .kpi, .in, .ol, .bcol, .tile, .findbtn { background:linear-gradient(180deg, #ffffff09, #ffffff03); border-color:#ffffff14; backdrop-filter:blur(10px); }
+  .bcard { background:#12181a; border-color:#ffffff14; box-shadow:none; } .bcard:hover { border-color:var(--blue); box-shadow:0 0 0 1px #3d7bff55, 0 8px 30px #3d7bff1f; }
+  .ol-title { background:#ffffff05; letter-spacing:.14em; font-size:11.5px; }
+  .ol th, .in span, .kpi span { letter-spacing:.1em; text-transform:uppercase; font-size:10.5px; }
+  .ol tr.row:hover td { background:#3d7bff0a; }
+  .kpi b, .in b, .c-amt, .bc-amt, .tile b { font-family:ui-monospace,"SF Mono","JetBrains Mono",Menlo,"DejaVu Sans Mono",monospace; letter-spacing:-.03em; }
+  .in.big { border-color:#3d7bff55; box-shadow:inset 0 0 40px #3d7bff0d; } .in.big b { color:var(--blue); text-shadow:0 0 24px #3d7bff55; }
+  .spark rect { fill:#ffffff1c; } .spark rect.now { fill:var(--blue); filter:drop-shadow(0 0 5px #3d7bff); }
+  .st, .py { border-radius:6px; border:1px solid currentColor; background:transparent !important; text-transform:uppercase; font-size:10.5px; letter-spacing:.06em; }
+  .st.s-printing { color:var(--blue); } .st.s-approved { color:#2ee6ff; } .st.s-quoted { color:#b78bff; } .st.s-new { color:var(--warn); } .st.s-ready { color:var(--ok); }
+  .ol select, .olbar input { background:#ffffff08; border-color:#ffffff1a; color:var(--ink); }
+  .wabtn { background:#3dffa01a; color:#3dffa0; }
+  .linkish { color:var(--blue); }
+  .qnote { background:#b78bff14; }
+
 </style>
 </head>
 <body>
