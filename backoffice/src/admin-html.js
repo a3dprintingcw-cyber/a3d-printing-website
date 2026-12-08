@@ -415,6 +415,9 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .tdone { color:var(--ok); font-weight:700; }
   .lostbox { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 14px; border-radius:10px; background:#ff4d6a14; margin-bottom:14px; }
   @media (max-width:900px) { .tstep { font-size:10.5px; } .tstep i { width:28px; height:28px; } .tstep::before { top:13px; } .tnext .tlost { margin-left:0; } }
+  .books { margin:0 0 14px; padding:9px 12px; border-radius:10px; font-size:13px; color:var(--ink-soft); background:#ffffff08; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .books.ok { color:var(--ok); background:#3dffa010; } .books.warn { color:var(--warn); background:#ffc53d12; }
+  .books button { padding:5px 10px; font-size:12.5px; }
 </style>
 </head>
 <body>
@@ -780,6 +783,25 @@ function todoSet(id, body) {
 function setDue(id, value, fromList) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
     .then(function () { if (fromList) { return refreshList(); } orderDetail(id); }).catch(showError);
+}
+
+// Says whether this order's money has reached QuickBooks, so nothing paid is
+// ever missing from the books without it being visible here.
+function booksLine(o, quotes) {
+  var paidPart = o.payment === 'full' || o.payment === 'half' || o.status === 'paid';
+  var q = quotes.filter(function (x) { return x.qbo_invoice_no; })[0];
+  var no = o.qbo_invoice_no || (q && q.qbo_invoice_no);
+  var full = (o.qbo_invoice_total && o.qbo_paid >= o.qbo_invoice_total - 0.004) || (q && q.qbo_invoice_paid);
+  if (no && (full || o.qbo_paid)) {
+    var behind = !full && (o.payment === 'full' || o.status === 'paid');
+    return '<div class="books ok">&#10003; In QuickBooks: invoice ' + esc(no) + (full ? ', paid' : ', half received') +
+      (behind ? ' <button onclick="putInBooks(' + o.id + ')">Record the rest</button>' : '') + '</div>';
+  }
+  if (!paidPart) return '<div class="books">QuickBooks gets the invoice and the payment as soon as you mark this paid.</div>';
+  return '<div class="books warn">Not in QuickBooks yet. <button onclick="putInBooks(' + o.id + ')">Put in QuickBooks</button></div>';
+}
+function putInBooks(id) {
+  api('/orders/' + id + '/books', { method: 'POST' }).then(function () { orderDetail(id); }).catch(function (e) { alert(e.message); });
 }
 
 // The order page's stage picker: one line of steps and one clear next button,
@@ -1321,7 +1343,7 @@ function orderDetail(id) {
     }
     html += '</div>';
 
-    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Where is this order?</h2>' + stageTrack(o);
+    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Where is this order?</h2>' + stageTrack(o) + booksLine(o, d.quotes || []);
     html += '<div>';
     html += '</div><textarea id="note" placeholder="Add a note for yourself"></textarea>' +
       '<div class="bar" style="margin-top:8px"><button onclick="addNote(' + o.id + ')">Save note</button></div></div>';

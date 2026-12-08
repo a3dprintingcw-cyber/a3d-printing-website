@@ -83,6 +83,12 @@ export async function ensureDueColumn(env) {
     ['payment', 'ALTER TABLE orders ADD COLUMN payment TEXT'],
     // A price agreed by phone or WhatsApp, without a formal quote. In cents.
     ['price_cents', 'ALTER TABLE orders ADD COLUMN price_cents INTEGER'],
+    // The QuickBooks invoice made when an order is marked paid, and how much
+    // of it has been recorded as received so far.
+    ['qbo_invoice_id', 'ALTER TABLE orders ADD COLUMN qbo_invoice_id TEXT'],
+    ['qbo_invoice_no', 'ALTER TABLE orders ADD COLUMN qbo_invoice_no TEXT'],
+    ['qbo_invoice_total', 'ALTER TABLE orders ADD COLUMN qbo_invoice_total REAL'],
+    ['qbo_paid', 'ALTER TABLE orders ADD COLUMN qbo_paid REAL'],
   ]) {
     if (cols.some((c) => c.name === name)) continue;
     try {
@@ -469,6 +475,79 @@ async function noteQboError(env, quoteId, err) {
     .bind(detail, quoteId).run().catch(() => {});
 }
 
+/**
+ * Puts a paid (or half paid) order into QuickBooks: an invoice, and the money
+ * received against it. Safe to call again: the invoice is made once and only
+ * the part not yet recorded is added. An order with a formal quote uses that
+ * quote's estimate; one with just an agreed price gets a one-line invoice for
+ * exactly that amount.
+ */
+async function syncOrderBooks(env, orderId) {
+  if (!(await qbo.isConfigured(env))) return { state: 'off' };
+  await ensureDueColumn(env);
+  await ensureQuoteColumns(env);
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first();
+  if (!order) return { state: 'none' };
+  const share = order.payment === 'full' || order.status === 'paid' ? 1 : order.payment === 'half' ? 0.5 : 0;
+  if (!share) return { state: 'none' };
+  const log = (detail) => env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)').bind(orderId, 'quickbooks', detail).run();
+  try {
+    const conf = await qbo.qboConfig(env);
+    const customer = await env.DB.prepare('SELECT * FROM customers WHERE id = ?').bind(order.customer_id).first();
+    // A sent quote wins; a quote that was built but never emailed still counts.
+    const quote = await env.DB.prepare("SELECT * FROM quotes WHERE order_id = ? ORDER BY (status = 'draft'), id DESC LIMIT 1").bind(orderId).first();
+    const viaQuote = quote && (!order.price_cents || order.price_cents === quote.total_cents);
+    if (viaQuote && quote.qbo_invoice_id && quote.qbo_invoice_paid) {
+      return { state: 'done', invoice: quote.qbo_invoice_no };
+    }
+    let inv = order.qbo_invoice_id ? { id: order.qbo_invoice_id, number: order.qbo_invoice_no, total: order.qbo_invoice_total } : null;
+    if (!inv && viaQuote) {
+      const made = await makeInvoice(env, quote.id);
+      const q2 = await env.DB.prepare('SELECT qbo_invoice_total FROM quotes WHERE id = ?').bind(quote.id).first();
+      inv = { id: made.id, number: made.number, total: made.total ?? q2.qbo_invoice_total ?? quote.total_cents / 100 };
+    }
+    let qboCustomerId = (await env.DB.prepare('SELECT qbo_customer_id FROM customers WHERE id = ?').bind(customer.id).first()).qbo_customer_id;
+    if (!qboCustomerId) {
+      qboCustomerId = await qbo.findOrCreateCustomer(env, conf, {
+        name: customer.name, email: realEmail(customer.email), phone: customer.phone, company: customer.company,
+      });
+      await env.DB.prepare('UPDATE customers SET qbo_customer_id = ? WHERE id = ?').bind(qboCustomerId, customer.id).run();
+    }
+    if (!inv) {
+      if (!order.price_cents) return { state: 'noprice' };
+      const what = (String(order.notes || '').match(/^Order: ([^\n]+)/) || [])[1] || (order.mode === 'dev' ? 'Web / app work' : '3D printing');
+      // The agreed price is what the customer pays, so nothing is added on top.
+      inv = await qbo.createInvoice(env, conf, {
+        customerId: qboCustomerId, ref: order.ref, currency: conf.currency || null,
+        lines: [{ description: what + ' (' + order.ref + ')', qty: 1, unit_cents: order.price_cents }],
+        taxCode: await zeroTaxCode(env, conf),
+      });
+      await log('Invoice ' + inv.number + ' made for the agreed price');
+    }
+    if (!order.qbo_invoice_id) {
+      await env.DB.prepare('UPDATE orders SET qbo_invoice_id = ?, qbo_invoice_no = ?, qbo_invoice_total = ? WHERE id = ?')
+        .bind(String(inv.id), String(inv.number), inv.total, orderId).run();
+    }
+    const already = order.qbo_paid || 0;
+    const due = Math.round((inv.total * share - already) * 100) / 100;
+    if (due > 0.004) {
+      await qbo.recordPayment(env, conf, {
+        customerId: qboCustomerId, invoiceId: inv.id, amount: due, currency: conf.currency || null,
+        note: share === 1 ? 'Paid, marked in the back office' : 'Half paid, marked in the back office',
+      });
+      await env.DB.prepare('UPDATE orders SET qbo_paid = ? WHERE id = ?').bind(already + due, orderId).run();
+      await log('Invoice ' + inv.number + (share === 1 ? ' marked paid' : ' half paid') + ' (' + due.toFixed(2) + ' received)');
+    }
+    if (share === 1 && viaQuote) {
+      await env.DB.prepare('UPDATE quotes SET qbo_invoice_paid = 1, qbo_error = NULL WHERE id = ?').bind(quote.id).run();
+    }
+    return { state: share === 1 ? 'done' : 'half', invoice: inv.number };
+  } catch (err) {
+    await log('QuickBooks did not take it: ' + String(err && err.message || err).slice(0, 300));
+    return { state: 'error', error: String(err && err.message || err) };
+  }
+}
+
 /** Creates the QuickBooks estimate for a freshly built quote. */
 async function syncEstimate(env, quoteId) {
   if (!(await qbo.isConfigured(env))) return null;
@@ -518,6 +597,13 @@ async function syncInvoice(env, quoteId, how) {
   await ensureQuoteColumns(env);
   const quote = await env.DB.prepare('SELECT * FROM quotes WHERE id = ?').bind(quoteId).first();
   if (!quote || (quote.qbo_invoice_id && quote.qbo_invoice_paid)) return;
+  {
+    // Part of this order was already recorded (paid half earlier): only the
+    // rest may be added, or the invoice would end up overpaid.
+    await ensureDueColumn(env);
+    const part = await env.DB.prepare('SELECT qbo_paid FROM orders WHERE id = ?').bind(quote.order_id).first();
+    if (part && part.qbo_paid) { await syncOrderBooks(env, quote.order_id); return; }
+  }
   try {
     const conf = await qbo.qboConfig(env);
     const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(quote.order_id).first();
@@ -1213,6 +1299,18 @@ export async function adminRoutes(request, env, url, email) {
     return json({ orders: rows.results });
   }
 
+  // The "Put in QuickBooks" button, for orders paid before this existed or
+  // when QuickBooks was not connected at the time.
+  const booksMatch = p.match(/^\/orders\/(\d+)\/books$/);
+  if (booksMatch && method === 'POST') {
+    const res = await syncOrderBooks(env, Number(booksMatch[1]));
+    if (res.state === 'off') return bad('QuickBooks is not connected. Connect it in Settings, Accounting.');
+    if (res.state === 'error') return bad('QuickBooks said: ' + res.error);
+    if (res.state === 'noprice') return bad('This order has no price yet. Set the agreed price first.');
+    if (res.state === 'none') return bad('Mark the order paid or half paid first.');
+    return json({ ok: true, books: res });
+  }
+
   const orderMatch = p.match(/^\/orders\/(\d+)$/);
   if (orderMatch && method === 'GET') {
     const id = Number(orderMatch[1]);
@@ -1283,6 +1381,9 @@ export async function adminRoutes(request, env, url, email) {
         await env.DB.prepare("UPDATE orders SET status = 'paid', updated_at = datetime('now') WHERE id = ?").bind(id).run();
       }
     }
+    // Money came in: the books hear about it straight away.
+    let books = null;
+    if (('payment' in body && body.payment) || body.status === 'paid') books = await syncOrderBooks(env, id);
     if ('due_date' in body) {
       if (body.due_date && !validDate(body.due_date)) return bad('That due date does not look right.');
       await env.DB.prepare("UPDATE orders SET due_date = ?, updated_at = datetime('now') WHERE id = ?")
@@ -1298,7 +1399,7 @@ export async function adminRoutes(request, env, url, email) {
       await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
         .bind(id, 'note', body.mode === 'dev' ? 'Moved to Web & app dev' : 'Moved to 3D printing').run();
     }
-    return json({ ok: true });
+    return json({ ok: true, books });
   }
 
   const fileMatch = p.match(/^\/files\/(\d+)$/);

@@ -41,6 +41,7 @@ jobs:
         run: |
           node test.mjs
           node test-admin.mjs
+          node test-books.mjs
           node test-qbo.mjs
           node test-brief.mjs
           node test-weigh.mjs
