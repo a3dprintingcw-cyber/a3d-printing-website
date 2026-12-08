@@ -996,6 +996,47 @@ export async function adminRoutes(request, env, url, email) {
     return json({ ok: true, chosen: hit.id, name: hit.name, pct: hit.pct || 0 });
   }
 
+  if (p === '/qbo/accounts' && method === 'GET') {
+    const conf = await qbo.qboConfig(env);
+    if (!conf.realmId) return bad('Connect QuickBooks first.');
+    try { return json({ accounts: await qbo.accounts(env, conf) }); } catch (e) { return bad(e.message); }
+  }
+
+  // A bill from a statement: {vendor, date, due?, ref?, memo?, lines:[{description, amount, account}],
+  // payments?:[{date, amount, bank}]}. account and bank are QuickBooks account ids or exact names.
+  if (p === '/qbo/bill' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const conf = await qbo.qboConfig(env);
+    if (!conf.realmId) return bad('Connect QuickBooks first.');
+    const lines = Array.isArray(body.lines) ? body.lines : [];
+    if (!lines.length || lines.some((l) => !(Number(l.amount) > 0))) return bad('Every bill line needs an amount above zero.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ''))) return bad('Bill date must be YYYY-MM-DD.');
+    try {
+      const accs = await qbo.accounts(env, conf);
+      const pick = (v) => {
+        const s = String(v || '').trim();
+        const hit = accs.find((a) => a.id === s) || accs.find((a) => a.name.toLowerCase() === s.toLowerCase());
+        if (!hit) throw new Error('QuickBooks has no account called "' + s + '"');
+        return hit.id;
+      };
+      // Every account is checked before anything is written, so a typo never leaves half a bill behind.
+      const billLines = lines.map((l) => ({ description: l.description, amount: l.amount, accountId: pick(l.account) }));
+      const pays = (Array.isArray(body.payments) ? body.payments : []).map((x) => ({ ...x, bankId: pick(x.bank) }));
+      const vendor = await qbo.findOrCreateVendor(env, conf, body.vendor);
+      const bill = await qbo.createBill(env, conf, {
+        vendorId: vendor.id, date: body.date, due: body.due, ref: body.ref, memo: body.memo, lines: billLines,
+      });
+      const paid = [];
+      for (const pay of pays) {
+        const r = await qbo.payBill(env, conf, { vendorId: vendor.id, billId: bill.id, amount: pay.amount, date: pay.date, bankId: pay.bankId, note: pay.note });
+        paid.push({ ...r, amount: Number(pay.amount), date: pay.date });
+      }
+      return json({ ok: true, vendor, bill, payments: paid });
+    } catch (e) {
+      return bad(e.message);
+    }
+  }
+
   if (p === '/qbo/disconnect' && method === 'POST') {
     // Tell Intuit we are done before forgetting our own copy, so the grant is
     // actually gone rather than merely forgotten on our side.
