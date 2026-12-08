@@ -28,10 +28,13 @@ const mf = new Miniflare({
     if (p === '/query' && /TaxCode/.test(u.search)) return j({ QueryResponse: { TaxCode: [
       { Id: 'OB', Name: 'OB 6%', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r6' } }] } },
       { Id: 'EX', Name: 'Exempt', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r0' } }] } }] } });
-    if (p === '/query' && /from%20Account/.test(u.search)) return j({ QueryResponse: { Account: [
+    if (p === '/query' && /from%20Account/.test(u.search) && !/Name%20%3D/.test(u.search)) return j({ QueryResponse: { Account: [
       { Id: 'a80', Name: 'Supplies', AccountType: 'Expense' }, { Id: 'b1', Name: 'MCB', AccountType: 'Bank' }] } });
     if (p === '/query') return j({ QueryResponse: {} });
     if (p === '/vendor') return j({ Vendor: { Id: 'v1', DisplayName: 'Jose' } });
+    if (p === '/account') return j({ Account: { Id: 'cc9', Name: 'Owed to Jose' } });
+    if (p === '/purchase') return j({ Purchase: { Id: 'pu1', TotalAmt: 300 } });
+    if (p === '/transfer') return j({ Transfer: { Id: 't1' } });
     if (p === '/bill') return j({ Bill: { Id: 'bl1', TotalAmt: 300, Balance: 300 } });
     if (p === '/billpayment') return j({ BillPayment: { Id: 'bp1' } });
     if (p === '/preferences') return j({ Preferences: { SalesFormsPrefs: { DefaultCustomerMessage: 'Pay to MCB account TEST-BANK-LINE, A3D Printing' } } });
@@ -137,6 +140,17 @@ await t('a statement becomes a bill for the vendor, and money paid back is recor
   assert(pay.Line[0].LinkedTxn[0].TxnId === 'bl1' && pay.CheckPayment.BankAccountRef.value === 'b1', JSON.stringify(pay));
   const bad = await post('/qbo/bill', { vendor: 'Jose', date: '2026-11-30', lines: [{ description: 'x', amount: 5, account: 'Nope' }] });
   assert(bad.status === 400, 'unknown account should fail');
+});
+
+await t('on Simple Start a statement goes in as expenses on an owed account, and paying back is a transfer into it', async () => {
+  const r = await post('/qbo/expense', { vendor: 'Jose', date: '2026-11-30', ref: 'Afrekening 202611',
+    lines: [{ description: 'Filament', amount: 300, account: 'Supplies' }], payments: [{ date: '2026-12-01', amount: 50, bank: 'MCB' }] });
+  const j = await r.json();
+  assert(r.status === 200 && j.expense.id === 'pu1' && j.owed_account.id === 'cc9', JSON.stringify(j));
+  const pu = JSON.parse(calls.filter((c) => c.p === '/purchase').pop().body);
+  assert(pu.AccountRef.value === 'cc9' && pu.EntityRef.value === 'v1' && pu.Line[0].AccountBasedExpenseLineDetail.AccountRef.value === 'a80', JSON.stringify(pu));
+  const tr = JSON.parse(calls.filter((c) => c.p === '/transfer').pop().body);
+  assert(tr.FromAccountRef.value === 'b1' && tr.ToAccountRef.value === 'cc9' && tr.Amount === 50, JSON.stringify(tr));
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

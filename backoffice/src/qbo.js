@@ -582,3 +582,47 @@ export async function payBill(env, conf, { vendorId, billId, amount, date, bankI
   const j = await api(env, conf, '/billpayment', { method: 'POST', body });
   return { id: String(j.BillPayment.Id) };
 }
+
+/**
+ * Simple Start has no bills, so a statement goes in as expenses instead.
+ * What Jose fronted is booked on a credit card style account named after
+ * him: its balance is what A3D still owes him, and paying him back is a
+ * transfer into it.
+ */
+export async function findOrCreateAccount(env, conf, name, type) {
+  const clean = String(name || '').trim();
+  const j = await api(env, conf,
+    '/query?query=' + encodeURIComponent("select Id, Name, AccountType from Account where Name = '" + q(clean) + "'"));
+  const hit = ((j.QueryResponse && j.QueryResponse.Account) || [])[0];
+  if (hit) return { id: String(hit.Id), name: hit.Name, created: false };
+  const made = await api(env, conf, '/account', { method: 'POST', body: { Name: clean.slice(0, 100), AccountType: type || 'Credit Card' } });
+  return { id: String(made.Account.Id), name: made.Account.Name, created: true };
+}
+
+export async function createExpense(env, conf, { payFromId, vendorId, date, ref, memo, lines }) {
+  const body = {
+    PaymentType: 'CreditCard',
+    AccountRef: { value: payFromId },
+    ...(vendorId ? { EntityRef: { value: vendorId, type: 'Vendor' } } : {}),
+    TxnDate: date,
+    ...(ref ? { DocNumber: String(ref).slice(0, 21) } : {}),
+    ...(memo ? { PrivateNote: String(memo).slice(0, 4000) } : {}),
+    GlobalTaxCalculation: 'NotApplicable',
+    Line: lines.map((l) => ({
+      DetailType: 'AccountBasedExpenseLineDetail',
+      Amount: Math.round(Number(l.amount) * 100) / 100,
+      Description: String(l.description || '').slice(0, 4000),
+      AccountBasedExpenseLineDetail: { AccountRef: { value: String(l.accountId) } },
+    })),
+  };
+  const j = await api(env, conf, '/purchase', { method: 'POST', body });
+  return { id: String(j.Purchase.Id), total: j.Purchase.TotalAmt };
+}
+
+export async function transfer(env, conf, { fromId, toId, amount, date, note }) {
+  const j = await api(env, conf, '/transfer', { method: 'POST', body: {
+    FromAccountRef: { value: fromId }, ToAccountRef: { value: toId },
+    Amount: Math.round(Number(amount) * 100) / 100, TxnDate: date, ...(note ? { PrivateNote: note } : {}),
+  } });
+  return { id: String(j.Transfer.Id) };
+}

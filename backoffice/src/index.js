@@ -1037,6 +1037,40 @@ export async function adminRoutes(request, env, url, email) {
     }
   }
 
+  // A statement as expenses: {vendor, owed_account?, date, ref?, memo?, lines:[{description, amount, account}],
+  // payments?:[{date, amount, bank}]}. The lines are booked on the owed account (made if missing), so its
+  // balance is what is still owed; each payment is a transfer from the bank into it.
+  if (p === '/qbo/expense' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const conf = await qbo.qboConfig(env);
+    if (!conf.realmId) return bad('Connect QuickBooks first.');
+    const lines = Array.isArray(body.lines) ? body.lines : [];
+    if (!lines.length || lines.some((l) => !(Number(l.amount) > 0))) return bad('Every line needs an amount above zero.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ''))) return bad('Date must be YYYY-MM-DD.');
+    try {
+      const accs = await qbo.accounts(env, conf);
+      const pick = (v) => {
+        const s = String(v || '').trim();
+        const hit = accs.find((a) => a.id === s) || accs.find((a) => a.name.toLowerCase() === s.toLowerCase());
+        if (!hit) throw new Error('QuickBooks has no account called "' + s + '"');
+        return hit.id;
+      };
+      const expLines = lines.map((l) => ({ description: l.description, amount: l.amount, accountId: pick(l.account) }));
+      const pays = (Array.isArray(body.payments) ? body.payments : []).map((x) => ({ ...x, bankId: pick(x.bank) }));
+      const vendor = body.vendor ? await qbo.findOrCreateVendor(env, conf, body.vendor) : null;
+      const owed = await qbo.findOrCreateAccount(env, conf, body.owed_account || ('Owed to ' + (body.vendor || 'supplier')), 'Credit Card');
+      const exp = await qbo.createExpense(env, conf, { payFromId: owed.id, vendorId: vendor && vendor.id, date: body.date, ref: body.ref, memo: body.memo, lines: expLines });
+      const paid = [];
+      for (const pay of pays) {
+        const r = await qbo.transfer(env, conf, { fromId: pay.bankId, toId: owed.id, amount: pay.amount, date: pay.date, note: pay.note });
+        paid.push({ ...r, amount: Number(pay.amount), date: pay.date });
+      }
+      return json({ ok: true, vendor, owed_account: owed, expense: exp, payments: paid });
+    } catch (e) {
+      return bad(e.message);
+    }
+  }
+
   if (p === '/qbo/disconnect' && method === 'POST') {
     // Tell Intuit we are done before forgetting our own copy, so the grant is
     // actually gone rather than merely forgotten on our side.
