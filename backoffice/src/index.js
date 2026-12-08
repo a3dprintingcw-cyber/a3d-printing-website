@@ -1071,6 +1071,33 @@ export async function adminRoutes(request, env, url, email) {
     }
   }
 
+  // One share of an order billed to its own customer: {order_ref, customer, lines:[{description, qty, unit_cents}], tax?}.
+  // The order stays one order in the back office; each share is its own QuickBooks invoice.
+  if (p === '/qbo/split-invoice' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const conf = await qbo.qboConfig(env);
+    if (!conf.realmId) return bad('Connect QuickBooks first.');
+    const order = await env.DB.prepare('SELECT id, ref FROM orders WHERE ref = ?').bind(String(body.order_ref || '')).first();
+    if (!order) return bad('No order ' + body.order_ref);
+    const lines = (Array.isArray(body.lines) ? body.lines : []).map((l) => ({ description: String(l.description || ''), qty: Number(l.qty || 1), unit_cents: Math.round(Number(l.unit_cents)) }));
+    if (!lines.length || lines.some((l) => !l.description || !(l.qty > 0) || !(l.unit_cents >= 0))) return bad('Bad invoice line');
+    if (!String(body.customer || '').trim()) return bad('Customer name needed');
+    try {
+      const customerId = await qbo.findOrCreateCustomer(env, conf, { name: String(body.customer).trim() });
+      const inv = await qbo.createInvoice(env, conf, {
+        customerId, lines, ref: order.ref, currency: conf.currency || null,
+        taxCode: body.tax === false ? await zeroTaxCode(env, conf) : (conf.taxCode || null),
+      });
+      const pdf = await qbo.invoicePdf(env, conf, inv.id);
+      let bin = ''; for (let i = 0; i < pdf.length; i += 0x8000) bin += String.fromCharCode.apply(null, pdf.subarray(i, i + 0x8000));
+      await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+        .bind(order.id, 'quickbooks', 'Invoice ' + inv.number + ' for ' + String(body.customer).trim() + ' (' + inv.total + ')').run();
+      return json({ ok: true, customer_id: customerId, invoice: inv, pdf_b64: btoa(bin) });
+    } catch (e) {
+      return bad(e.message);
+    }
+  }
+
   if (p === '/qbo/disconnect' && method === 'POST') {
     // Tell Intuit we are done before forgetting our own copy, so the grant is
     // actually gone rather than merely forgotten on our side.

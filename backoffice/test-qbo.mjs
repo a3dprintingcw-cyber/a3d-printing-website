@@ -153,6 +153,15 @@ await t('on Simple Start a statement goes in as expenses on an owed account, and
   assert(tr.FromAccountRef.value === 'b1' && tr.ToAccountRef.value === 'cc9' && tr.Amount === 50, JSON.stringify(tr));
 });
 
+await t('a share of a shared order becomes its own invoice for that customer, with OB, and the order logs it', async () => {
+  const o = await (await post('/orders', { name: 'Padel Curacao' })).json();
+  const r = await post('/qbo/split-invoice', { order_ref: o.ref, customer: 'Just Padel', lines: [{ description: 'Trophy', qty: 4, unit_cents: 2500 }] });
+  const j = await r.json();
+  assert(r.status === 200 && j.invoice.number && j.pdf_b64, JSON.stringify(j).slice(0, 200));
+  const inv = JSON.parse(calls.filter((c) => c.p === '/invoice').pop().body);
+  assert(inv.Line[0].SalesItemLineDetail.TaxCodeRef.value === 'OB' && inv.Line[0].SalesItemLineDetail.Qty === 4, JSON.stringify(inv));
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);
