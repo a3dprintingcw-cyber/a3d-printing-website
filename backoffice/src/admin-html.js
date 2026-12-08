@@ -169,6 +169,66 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .chips span { display:inline-block; padding:8px 13px; border-radius:999px; border:1px solid var(--border); background:var(--paper); color:var(--ink); font-size:13.5px; font-weight:600; cursor:pointer; }
   .chips input:checked + span { background:var(--blue); border-color:var(--blue); color:#fff; }
   .quick-dates { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  /* ---- order lists (to-do and orders): one clean table style ---- */
+  .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin:4px 0 22px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; text-decoration:none; color:inherit; display:block; }
+  .kpi b { display:block; font-size:22px; line-height:1.15; font-variant-numeric:tabular-nums; }
+  .kpi span { font-size:12px; color:var(--ink-soft); font-weight:600; }
+  .kpi.bad b { color:var(--bad); } .kpi.blue b { color:var(--blue); } .kpi.ok b { color:var(--ok); } .kpi.warn b { color:var(--warn); }
+  .ol { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:18px; }
+  .ol-title { display:flex; align-items:center; gap:8px; padding:11px 16px; font-size:12.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); background:var(--paper-soft); border-bottom:1px solid var(--border); }
+  .ol-title .n { font-weight:700; letter-spacing:0; background:var(--card); border:1px solid var(--border); border-radius:999px; padding:0 8px; font-size:11.5px; }
+  .ol-title.late { color:var(--bad); } .ol-title.today { color:var(--blue); }
+  .ol table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .ol col.w-due { width:118px; } .ol col.w-cus { width:19%; } .ol col.w-amt { width:118px; } .ol col.w-pay { width:112px; }
+  .ol col.w-st { width:142px; } .ol col.w-crt { width:92px; } .ol col.w-act { width:250px; }
+  .ol .c-amt .py { font-size:11px; padding:1px 8px; }
+  .ol .c-cus { overflow:hidden; text-overflow:ellipsis; }
+  .ol th { text-align:left; font-size:11.5px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.05em; padding:9px 12px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .ol td { padding:12px; border-bottom:1px solid var(--border); vertical-align:middle; font-size:14px; }
+  .ol tr:last-child td { border-bottom:0; }
+  .ol tr.row { cursor:pointer; } .ol tr.row:hover td { background:var(--paper-soft); }
+  .ol .c-due { width:110px; white-space:nowrap; font-weight:700; font-size:13px; }
+  .ol .c-due.late { color:var(--bad); } .ol .c-due.today { color:var(--blue); } .ol .c-due.none { color:var(--ink-soft); font-weight:500; }
+  .ol .c-ord b { display:block; font-size:14.5px; }
+  .ol .c-ord small, .ol .c-cus small { display:block; color:var(--ink-soft); font-size:12.5px; margin-top:2px; max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ol .ref { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; color:var(--ink-soft); }
+  .ol .c-amt { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:700; }
+  .ol .c-amt small { display:block; font-weight:500; color:var(--warn); font-size:12px; }
+  .ol th.r { text-align:right; }
+  .ol .c-act { text-align:right; white-space:nowrap; }
+  .ol .c-act button { padding:7px 12px; font-size:13px; border-radius:8px; }
+  .ol .c-act select { padding:6px 8px; font-size:13px; border-radius:8px; margin-left:6px; width:auto; }
+  .st, .py { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+  .st::before, .py::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .st.s-new { color:#b8770b; background:#b8770b1a; } .st.s-quoted { color:#7c3aed; background:#7c3aed1a; }
+  .st.s-approved { color:#0e7490; background:#0e74901a; } .st.s-printing { color:var(--blue); background:var(--blue-light); }
+  .st.s-ready { color:#0f766e; background:#0f766e1a; } .st.s-delivered, .st.s-paid, .st.s-closed { color:var(--ok); background:#17a34a1a; }
+  .st.s-lost { color:var(--bad); background:#dc26261a; }
+  .py.p-none { color:var(--ink-soft); background:var(--paper-soft); } .py.p-half { color:var(--warn); background:#b8770b1a; } .py.p-full { color:var(--ok); background:#17a34a1a; }
+  .py.p-na { color:var(--ink-soft); background:none; padding-left:0; } .py.p-na::before { display:none; }
+  .wa { color:#16a34a; font-size:11px; font-weight:800; margin-left:4px; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .seg a { padding:8px 14px; font-size:13.5px; font-weight:700; text-decoration:none; color:var(--ink-soft); border-right:1px solid var(--border); }
+  .seg a:last-child { border-right:0; } .seg a.on { background:var(--blue); color:#fff; }
+  .seg a .n { font-weight:600; opacity:.75; margin-left:4px; }
+  .olbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  .olbar input { max-width:300px; padding:9px 12px; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--ink); font:inherit; font-size:14px; }
+  @media (max-width:900px) {
+    .kpis { grid-template-columns:repeat(2,1fr); }
+    .ol thead { display:none; }
+    .ol table, .ol tbody, .ol tr, .ol td { display:block; width:auto; }
+    .ol colgroup { display:none; }
+    .ol tr { padding:12px 14px; border-bottom:1px solid var(--border); display:grid; grid-template-columns:1fr auto; gap:4px 12px; }
+    .ol tr:last-child { border-bottom:0; }
+    .ol td { padding:0; border:0; }
+    .ol .c-ord { grid-column:1; grid-row:1; } .ol .c-amt { grid-column:2; grid-row:1; }
+    .ol .c-cus { grid-column:1; } .ol .c-due { grid-column:2; width:auto; text-align:right; }
+    .ol .c-st { grid-column:1; } .ol .c-pay { grid-column:2; text-align:right; }
+    .ol .c-act { grid-column:1 / -1; text-align:left; margin-top:6px; }
+    .ol .c-crt { display:none; }
+    .ol .c-ord small, .ol .c-cus small { max-width:none; white-space:normal; }
+  }
   /* money */
   .yearbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
   .yearbar a { padding:7px 14px; border-radius:999px; border:1px solid var(--border); text-decoration:none; color:var(--ink); font-weight:700; font-size:14px; }
@@ -392,61 +452,38 @@ function dashboard() {
 
 // ---------------------------------------------------------------- orders
 function orders() {
-  var status = sessionStorage.getItem('a3d.status') || 'all';
+  var tab = sessionStorage.getItem('a3d.tab') || 'open';
+  var kind = sessionStorage.getItem('a3d.kind') || 'all';
   var q = sessionStorage.getItem('a3d.q') || '';
-  api('/orders?status=' + encodeURIComponent(status) + '&q=' + encodeURIComponent(q)).then(function (d) {
-    var opts = ['all', 'new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid', 'closed', 'lost'];
-    var html = '<div class="head"><h1>Orders</h1></div>' +
-      '<div class="bar"><select id="st" onchange="applyFilter()">';
-    opts.forEach(function (o) {
-      html += '<option value="' + o + '"' + (o === status ? ' selected' : '') + '>' + o + '</option>';
-    });
-    // Enter searches, because nobody hunts for a Filter button on a phone.
-    html += '</select><input type="text" id="q" placeholder="Search name, email, reference" value="' + esc(q) +
-      '" onkeydown="if(event.key===\'Enter\')applyFilter()">' +
-      '<button class="primary" onclick="applyFilter()">Search</button>' +
-      ((q || status !== 'all') ? '<button class="ghost" onclick="clearFilter()">Clear</button>' : '') + '</div>';
-
-    // The two sides of the business are different jobs with different
-    // questions (material and colour, or project and timeline), so each gets
-    // its own table with its own columns. The filter and search apply to both.
-    var filtered = q || status !== 'all';
-    var print = d.orders.filter(function (o) { return o.mode !== 'dev'; });
-    var dev = d.orders.filter(function (o) { return o.mode === 'dev'; });
-
-    html += orderSection('3D printing', 'print', print,
-      ['Ref', 'Customer', 'Wants', 'Colour', 'Files', 'Status', 'When'],
-      function (o) {
-        return [esc((o.material || 'Print') + (o.quantity ? ' x' + o.quantity : '')), esc(o.colour || '-'), String(o.files || 0)];
-      },
-      filtered ? 'No 3D printing orders match that.' : 'No 3D printing orders yet. They arrive from the website form, or add one with New.');
-    html += orderSection('Web & app dev', 'dev', dev,
-      ['Ref', 'Customer', 'Project', 'Timeline', 'Files', 'Status', 'When'],
-      function (o) {
-        return [esc(o.project_type || 'Project'), esc(o.timeline || '-'), String(o.files || 0)];
-      },
-      filtered ? 'No web or app orders match that.' : 'No web or app orders yet. They arrive from the website form, or add one with New.');
-
-    if (d.orders.length >= 200) html += '<p class="muted">Showing the newest 200. Narrow it with the search box.</p>';
+  window._todoBack = 'orders';
+  api('/orders?status=all&q=' + encodeURIComponent(q)).then(function (d) {
+    var all = d.orders.filter(function (o) { return kind === 'all' || (kind === 'dev' ? o.mode === 'dev' : o.mode !== 'dev'); });
+    var TABS = [
+      ['open', 'Open', function (o) { return ['new', 'quoted', 'approved', 'printing'].indexOf(o.status) !== -1; }],
+      ['ready', 'Ready', function (o) { return o.status === 'ready'; }],
+      ['unpaid', 'Awaiting payment', function (o) { return o.status === 'delivered' && o.payment !== 'full' && amountOf(o) > 0; }],
+      ['done', 'Completed', function (o) { return ['paid', 'closed'].indexOf(o.status) !== -1 || (o.status === 'delivered' && (o.payment === 'full' || !amountOf(o))); }],
+      ['lost', 'Lost', function (o) { return o.status === 'lost'; }],
+      ['all', 'All', function () { return true; }],
+    ];
+    var html = '<div class="head"><div><h1>Orders</h1><p class="sub">Every order, newest first. Click a row to open it.</p></div>' +
+      '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'' + (kind === 'dev' ? 'dev' : 'print') + '\')">+ New order</button></div></div>';
+    html += '<div class="olbar"><div class="seg">' + TABS.map(function (t) {
+      return '<a href="#/orders" class="' + (t[0] === tab ? 'on' : '') + '" onclick="sessionStorage.setItem(\'a3d.tab\',\'' + t[0] + '\');orders();return false">' +
+        t[1] + '<span class="n">' + all.filter(t[2]).length + '</span></a>';
+    }).join('') + '</div>' +
+      '<div class="seg">' + [['all', 'Everything'], ['print', '3D printing'], ['dev', 'Web &amp; app']].map(function (k) {
+        return '<a href="#/orders" class="' + (k[0] === kind ? 'on' : '') + '" onclick="sessionStorage.setItem(\'a3d.kind\',\'' + k[0] + '\');orders();return false">' + k[1] + '</a>';
+      }).join('') + '</div>' +
+      '<input type="search" id="q" placeholder="Search name, company, reference" value="' + esc(q) + '" onkeydown="if(event.key===\'Enter\')applyFilter()">' +
+      (q ? '<button class="ghost" onclick="clearFilter()">Clear</button>' : '') + '</div>';
+    var pick = TABS.filter(function (t) { return t[0] === tab; })[0] || TABS[0];
+    var list = all.filter(pick[2]);
+    html += list.length ? olTable('', '', list, { created: true, actions: false }) :
+      '<div class="card"><p class="muted" style="margin:0">' + (q ? 'No orders match that search.' : 'Nothing here.') + '</p></div>';
+    if (d.orders.length >= 200) html += '<p class="muted">Showing the newest 200. Use the search box to find older ones.</p>';
     view.innerHTML = html;
   }).catch(showError);
-}
-// One side of the business: a heading with its own count and New button, and
-// a table whose middle columns suit that kind of job.
-function orderSection(title, mode, list, heads, middle, emptyText) {
-  var html = '<div class="head orders-head"><h2><span class="dot ' + mode + '"></span>' + esc(title) + ' <span class="muted">(' + list.length + ')</span></h2>' +
-    '<button class="primary small" onclick="newOrder(\'' + mode + '\')">New</button></div>';
-  if (!list.length) return html + '<div class="card muted">' + esc(emptyText) + '</div>';
-  html += '<div class="scroll side-' + mode + '"><table><tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
-  list.forEach(function (o) {
-    html += '<tr class="row" onclick="location.hash=\'#/order/' + o.id + '\'">' +
-      '<td><b>' + esc(o.ref) + '</b>' + (o.source === 'whatsapp' ? ' <span title="Continued on WhatsApp" style="color:#16a34a;font-size:12px;font-weight:700">WA</span>' : '') + '</td><td>' + esc(o.customer_name) +
-      (o.customer_company ? '<div class="co">' + esc(o.customer_company) + '</div>' : '') +
-      '<div class="muted">' + esc(shownEmail(o.customer_email)) + '</div></td>' +
-      middle(o).map(function (c) { return '<td>' + c + '</td>'; }).join('') +
-      '<td>' + pill(o.status) + '</td><td class="muted">' + ago(o.created_at) + '</td></tr>';
-  });
-  return html + '</table></div>';
 }
 // Walk-ins are stored with a placeholder address so the customer list can key
 // on something. It is not an address anybody should ever see or write to.
@@ -458,7 +495,6 @@ function hasEmail(email) {
   return !!String(email || '') && !/@a3d\.local$/i.test(String(email));
 }
 function applyFilter() {
-  sessionStorage.setItem('a3d.status', document.getElementById('st').value);
   sessionStorage.setItem('a3d.q', document.getElementById('q').value);
   orders();
 }
@@ -500,6 +536,75 @@ function detailsOf(o) {
 }
 
 // ---------------------------------------------------------------- to-do list
+var STAGE = { 'new': 'New', quoted: 'Quoted', approved: 'Approved', printing: 'In progress', ready: 'Ready for pickup', delivered: 'Delivered', paid: 'Paid', closed: 'Closed', lost: 'Lost' };
+function stagePill(o) { return '<span class="st s-' + esc(o.status) + '">' + esc(STAGE[o.status] || o.status) + '</span>'; }
+function amountOf(o) { return o.price_cents || o.quote_cents || 0; }
+function payPill(o) {
+  if (o.payment === 'full' || o.status === 'paid') return '<span class="py p-full">Paid</span>';
+  if (o.payment === 'half') return '<span class="py p-half">Half paid</span>';
+  if (!amountOf(o)) return '<span class="py p-na">No price yet</span>';
+  return '<span class="py p-none">Unpaid</span>';
+}
+function amountCell(o) {
+  var v = amountOf(o);
+  if (!v) return '<span class="muted">&ndash;</span>';
+  var left = o.status === 'paid' || o.payment === 'full' ? 0 : o.payment === 'half' ? v - Math.round(v / 2) : 0;
+  return money(v) + (left ? '<small>' + money(left) + ' to pay</small>' : '');
+}
+// The one thing to do next, so each order has one obvious button.
+function nextStep(o) {
+  var dev = o.mode === 'dev';
+  if (['new', 'quoted', 'approved'].indexOf(o.status) !== -1) return { to: 'printing', label: dev ? 'Start work' : 'Start printing' };
+  if (o.status === 'printing') return { to: 'ready', label: dev ? 'Mark finished' : 'Mark printed' };
+  if (o.status === 'ready') return { to: 'delivered', label: dev ? 'Mark delivered' : 'Picked up' };
+  return null;
+}
+function actionCell(o) {
+  var n = nextStep(o);
+  var h = n ? '<button class="primary" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + '</button>' : '';
+  var cur = o.status === 'paid' ? 'full' : (o.payment || '');
+  h += '<select onclick="event.stopPropagation()" onchange="todoSet(' + o.id + ',{payment:this.value})" title="Payment">' +
+    '<option value=""' + (cur === '' ? ' selected' : '') + '>Unpaid</option>' +
+    '<option value="half"' + (cur === 'half' ? ' selected' : '') + '>Half paid</option>' +
+    '<option value="full"' + (cur === 'full' ? ' selected' : '') + '>Paid</option></select>';
+  return h;
+}
+function dueCell(o) {
+  if (o.status === 'ready' || o.status === 'delivered' || o.status === 'paid') {
+    return '<td class="c-due none">&ndash;</td>';
+  }
+  var d = dueLabel(o.due_date);
+  return '<td class="c-due ' + (o.due_date ? d.cls : 'none') + '" onclick="event.stopPropagation()" title="Change the date">' +
+    '<label style="position:relative;cursor:pointer;display:inline-block">' + esc(o.due_date ? d.text : 'Set date') + ' &#9998;' +
+    '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value, true)" ' +
+    'style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;margin:0;border:0"></label></td>';
+}
+function orderRow(o, opts) {
+  opts = opts || {};
+  var details = detailsOf(o);
+  return '<tr class="row" onclick="location.hash=\'#/order/' + o.id + '\'">' +
+    dueCell(o) +
+    '<td class="c-ord"><b>' + esc(whatOf(o)) + '</b><small><span class="ref">' + esc(o.ref) + '</span>' +
+      (o.source === 'whatsapp' ? '<span class="wa">WA</span>' : '') + (o.files ? ' &middot; ' + o.files + ' file' + (o.files === 1 ? '' : 's') : '') +
+      (details ? ' &middot; ' + esc(details) : '') + '</small></td>' +
+    '<td class="c-cus">' + esc(o.customer_company || o.customer_name) +
+      (o.customer_company && o.customer_company.trim().toLowerCase() !== String(o.customer_name || '').trim().toLowerCase() ? '<small>' + esc(o.customer_name) + '</small>' : '') + '</td>' +
+    '<td class="c-amt">' + amountCell(o) + (opts.actions !== false ? '<div style="margin-top:4px">' + payPill(o) + '</div>' : '') + '</td>' +
+    (opts.actions === false ? '<td class="c-pay">' + payPill(o) + '</td>' : '') +
+    '<td class="c-st">' + stagePill(o) + '</td>' +
+    (opts.created ? '<td class="c-crt muted">' + ago(o.created_at) + '</td>' : '') +
+    (opts.actions === false ? '' : '<td class="c-act">' + actionCell(o) + '</td>') +
+    '</tr>';
+}
+function olTable(title, cls, list, opts) {
+  opts = opts || {};
+  return '<div class="ol">' + (title ? '<div class="ol-title ' + (cls || '') + '">' + title + ' <span class="n">' + list.length + '</span></div>' : '') +
+    '<table><colgroup><col class="w-due"><col><col class="w-cus"><col class="w-amt">' + (opts.actions === false ? '<col class="w-pay">' : '') + '<col class="w-st">' +
+    (opts.created ? '<col class="w-crt">' : '') + (opts.actions === false ? '' : '<col class="w-act">') + '</colgroup>' +
+    '<thead><tr><th>Due</th><th>Order</th><th>Customer</th><th class="r">Amount</th>' + (opts.actions === false ? '<th>Payment</th>' : '') + '<th>Stage</th>' +
+    (opts.created ? '<th>Created</th>' : '') + (opts.actions === false ? '' : '<th></th>') + '</tr></thead><tbody>' +
+    list.map(function (o) { return orderRow(o, opts); }).join('') + '</tbody></table></div>';
+}
 function todoGroups(list) {
   var today = dayOffset(0), tomorrow = dayOffset(1), week = dayOffset(7);
   var g = { late: [], today: [], tomorrow: [], week: [], later: [], nodate: [], ready: [], unpaid: [] };
@@ -515,62 +620,52 @@ function todoGroups(list) {
   });
   return g;
 }
-function todoCard(o) {
-  var finished = o.status === 'ready' || o.status === 'delivered';
-  var due = o.status === 'ready' ? { text: 'Ready', cls: '' } : o.status === 'delivered' ? { text: 'Done', cls: '' } : dueLabel(o.due_date);
-  var cls = finished ? '' : due.cls;
-  var pay = (o.price_cents ? '<span class="tag">' + money(o.price_cents) + '</span>' : '') +
-    (o.payment === 'full' ? '<span class="tag full">PAID</span>' : o.payment === 'half' ? '<span class="tag half">HALF PAID</span>' : '');
-  var h = '<div class="todo ' + cls + '"><div class="todo-top"><div>' +
-    '<a class="todo-what" href="#/order/' + o.id + '">' + esc(whatOf(o)) + '</a>' +
-    '<span class="todo-tags">' + pay + (o.files ? '<span class="tag">' + o.files + ' file' + (o.files === 1 ? '' : 's') + '</span>' : '') +
-    (o.source === 'whatsapp' ? '<span class="tag" style="color:#16a34a">WA</span>' : '') + '</span>' +
-    '<div class="todo-sub">' + esc(o.customer_name) + (o.customer_company ? ' (' + esc(o.customer_company) + ')' : '') +
-    (detailsOf(o) ? ' &middot; ' + esc(detailsOf(o)) : '') + ' &middot; <span class="muted">' + esc(o.ref) + '</span></div></div>' +
-    (finished ? '<span class="todo-due">' + esc(due.text) + '</span>' :
-    '<label class="todo-due ' + cls + '" title="Change the date" style="position:relative;cursor:pointer">' + esc(due.text) + ' &#9998;' +
-    '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value, true)" ' +
-    'style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;margin:0;border:0"></label>') + '</div>' +
-    '<div class="todo-actions">';
-  if (o.status !== 'ready' && o.status !== 'delivered') h += '<button onclick="todoSet(' + o.id + ',{status:\'ready\'})">&#10003; Printed</button>';
-  if (o.status !== 'delivered') h += '<button onclick="todoSet(' + o.id + ',{status:\'delivered\'})">&#10003; Done</button>';
-  h += '<button class="' + (o.payment === 'half' ? 'on' : '') + '" onclick="todoSet(' + o.id + ',{payment:\'' + (o.payment === 'half' ? '' : 'half') + '\'})">Paid half</button>' +
-    '<button class="' + (o.payment === 'full' ? 'on' : '') + '" onclick="todoSet(' + o.id + ',{payment:\'' + (o.payment === 'full' ? '' : 'full') + '\'})">Paid</button>' +
-    '</div></div>';
-  return h;
+function todoKpis(list) {
+  var g = todoGroups(list), owed = 0;
+  list.forEach(function (o) {
+    var v = amountOf(o);
+    if (!v || o.payment === 'full') return;
+    owed += o.payment === 'half' ? v - Math.round(v / 2) : v;
+  });
+  return '<div class="kpis">' +
+    '<div class="kpi ' + (g.late.length ? 'bad' : '') + '"><b>' + g.late.length + '</b><span>Overdue</span></div>' +
+    '<div class="kpi blue"><b>' + g.today.length + '</b><span>Due today</span></div>' +
+    '<div class="kpi"><b>' + (g.tomorrow.length + g.week.length) + '</b><span>Due this week</span></div>' +
+    '<div class="kpi ok"><b>' + g.ready.length + '</b><span>Ready for pickup</span></div>' +
+    '<div class="kpi warn"><b>' + money(owed) + '</b><span>Still to collect</span></div></div>';
 }
 function todoHtml(list, compact) {
   var g = todoGroups(list);
   var sections = [
-    ['late', 'Overdue', 'late'], ['today', 'Today', 'today'], ['tomorrow', 'Tomorrow', ''], ['week', 'This week', ''],
-    ['later', 'Later', ''], ['nodate', 'No date yet', ''], ['ready', 'Printed, waiting for pickup', ''], ['unpaid', 'Done, waiting for payment', ''],
+    ['late', 'Overdue', 'late'], ['today', 'Due today', 'today'], ['tomorrow', 'Due tomorrow', ''], ['week', 'Due this week', ''],
+    ['later', 'Later', ''], ['nodate', 'No due date', ''], ['ready', 'Ready for pickup', ''], ['unpaid', 'Delivered, waiting for payment', ''],
   ];
   var html = '', shown = 0;
   sections.forEach(function (sec) {
     var items = g[sec[0]];
     if (!items.length) return;
     if (compact && ['later', 'ready', 'unpaid'].indexOf(sec[0]) !== -1) return;
-    html += '<div class="todo-group ' + sec[2] + '">' + sec[1] + ' <span class="n">' + items.length + '</span></div>';
-    (compact ? items.slice(0, 6) : items).forEach(function (o) { html += todoCard(o); shown++; });
+    html += olTable(sec[1], sec[2], compact ? items.slice(0, 6) : items);
+    shown += items.length;
   });
-  if (!shown) html = '<div class="card"><p class="muted" style="margin:0">Nothing to do. Nice. &#127881;</p></div>';
+  if (!shown) html = '<div class="card"><p class="muted" style="margin:0">Nothing to do right now. &#127881;</p></div>';
   return html;
 }
 function todo() {
   api('/todo').then(function (d) {
     window._todoBack = 'todo';
-    view.innerHTML = '<div class="head"><div><h1>To-do</h1><p class="sub">' + d.orders.length + ' open. Soonest first. Tap the date to change it.</p></div>' +
+    view.innerHTML = '<div class="head"><div><h1>To-do</h1><p class="sub">' + d.orders.length + ' open orders, soonest first.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">+ New order</button></div></div>' +
-      todoHtml(d.orders, false);
+      todoKpis(d.orders) + todoHtml(d.orders, false);
   }).catch(showError);
 }
 function todoSet(id, body) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify(body) })
-    .then(function () { return window._todoBack === 'todo' ? todo() : dashboard(); }).catch(showError);
+    .then(function () { return window._todoBack === 'todo' ? todo() : window._todoBack === 'orders' ? orders() : dashboard(); }).catch(showError);
 }
 function setDue(id, value, fromList) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
-    .then(function () { if (fromList) { return window._todoBack === 'todo' ? todo() : dashboard(); } orderDetail(id); }).catch(showError);
+    .then(function () { if (fromList) { return window._todoBack === 'todo' ? todo() : window._todoBack === 'orders' ? orders() : dashboard(); } orderDetail(id); }).catch(showError);
 }
 
 // ---------------------------------------------------------------- money

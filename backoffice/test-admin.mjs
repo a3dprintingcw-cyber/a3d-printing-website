@@ -614,7 +614,7 @@ await t('orders are kept apart by side and can be moved across', async () => {
   assert(moved.events.some((e) => /Web & app dev/.test(e.detail)), 'the move is not in the history');
   await A('/orders/' + print.id, { method: 'POST', body: JSON.stringify({ mode: 'nonsense' }) });
   assert((await (await A('/orders/' + print.id)).json()).order.mode === 'dev', 'an unknown side must be ignored');
-  assert(ADMIN_HTML.includes("orderSection('3D printing'") && ADMIN_HTML.includes("orderSection('Web & app dev'"), 'the two order tables are missing');
+  assert(ADMIN_HTML.includes("['print', '3D printing']") && ADMIN_HTML.includes("['dev', 'Web &amp; app']"), 'the 3D printing / Web & app filter is missing');
   await A('/orders/' + dev.id, { method: 'DELETE' });
   await A('/orders/' + print.id, { method: 'DELETE' });
 });
@@ -874,7 +874,7 @@ await t('the money page adds up paid quotes and orders marked paid, by month', a
 });
 
 await t('the back office has the to-do page, the new order form, and to-do on the main page', async () => {
-  for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Paid half', 'Printed', 'todoHtml(td.orders, true)', 'id="nof-drop"', 'function renderNofFiles']) {
+  for (const needle of ['href="#/todo"', 'function todo()', 'function newOrderForm', 'Half paid', 'Mark printed', 'Picked up', 'todoHtml(td.orders, true)', 'function olTable', 'Awaiting payment', 'id="nof-drop"', 'function renderNofFiles']) {
     assert(ADMIN_HTML.includes(needle), 'missing ' + needle);
   }
 });

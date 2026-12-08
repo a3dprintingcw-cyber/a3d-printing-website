@@ -602,7 +602,8 @@ async function todoRows(env) {
   const rows = await env.DB.prepare(
       `SELECT o.id, o.ref, o.mode, o.status, o.material, o.colour, o.quantity, o.project_type, o.notes, o.source,
               o.due_date, o.payment, o.price_cents, o.created_at, c.name customer_name, c.company customer_company, c.phone customer_phone,
-              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
+              (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files,
+              (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents
        FROM orders o JOIN customers c ON c.id = o.customer_id
        WHERE o.status IN ('new','quoted','approved','printing','ready')
           OR (o.status = 'delivered' AND COALESCE(o.payment, '') <> 'full')
@@ -1160,7 +1161,8 @@ export async function adminRoutes(request, env, url, email) {
     const status = url.searchParams.get('status');
     const q = url.searchParams.get('q');
     let sql = `SELECT o.*, c.name customer_name, c.email customer_email, c.company customer_company,
-               (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files
+               (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files,
+               (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents
                FROM orders o JOIN customers c ON c.id = o.customer_id WHERE 1=1`;
     const binds = [];
     if (status && status !== 'all') { sql += ' AND o.status = ?'; binds.push(status); }
