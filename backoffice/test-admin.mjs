@@ -890,6 +890,31 @@ await t('a WhatsApp order added through the API is tagged WhatsApp, a normal one
   assert(o2.source === 'counter', o2.source);
 });
 
+await t('insights: this month, win rate and waiting quotes', async () => {
+  const mk = async (name, status) => {
+    const r = await A('/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notes: 'insight test', price: '100', phone: '6965541' }) });
+    const { id } = await r.json();
+    await A('/orders/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
+    return id;
+  };
+  await mk('Quote Waiting', 'quoted');
+  const paid = await mk('Paid One', 'approved');
+  await A('/orders/' + paid, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ payment: 'full' }) });
+  const j = await (await A('/insights')).json();
+  assert(j.quotes.waiting >= 1 && j.quotes.value >= 10000, 'quotes ' + JSON.stringify(j.quotes));
+  assert(j.month.received >= 10000, 'received ' + j.month.received);
+  assert(j.winRate === null || (j.winRate >= 0 && j.winRate <= 100), 'win ' + j.winRate);
+  assert(j.weeks.length === 8 && j.weeks[7] >= 10000, 'weeks ' + j.weeks);
+  const list = await (await A('/orders?status=all&q=6965541')).json();
+  assert(list.orders.length >= 2 && list.orders[0].customer_phone, 'phone search');
+});
+
+await t('the admin page has the board, search, WhatsApp messages and the quoted tab', async () => {
+  for (const s of ['function board()', 'Move to accepted', 'function waText', 'id="find"', 'function insightsHtml', "['quoted', 'Quoted'"]) {
+    assert(ADMIN_HTML.includes(s), 'missing ' + s);
+  }
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);

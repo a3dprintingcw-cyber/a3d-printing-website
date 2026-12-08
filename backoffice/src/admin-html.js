@@ -47,7 +47,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   /* min-width:0, because a grid item defaults to min-width:auto and will grow
      to fit the widest table inside it, which defeats every .scroll box and
      drags the whole page sideways on a phone. */
-  main { padding:26px 30px 60px; max-width:1100px; min-width:0; }
+  main { padding:26px 30px 60px; max-width:1260px; min-width:0; }
   h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.01em; }
   h2 { font-size:17px; margin:28px 0 12px; }
   .sub { color:var(--ink-soft); font-size:14px; margin:0 0 22px; }
@@ -181,7 +181,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .ol-title.late { color:var(--bad); } .ol-title.today { color:var(--blue); } .ol-title.quoted { color:#7c3aed; }
   .ol table { width:100%; border-collapse:collapse; table-layout:fixed; }
   .ol col.w-due { width:118px; } .ol col.w-cus { width:19%; } .ol col.w-amt { width:118px; } .ol col.w-pay { width:112px; }
-  .ol col.w-st { width:142px; } .ol col.w-crt { width:92px; } .ol col.w-act { width:250px; }
+  .ol col.w-st { width:142px; } .ol col.w-crt { width:92px; } .ol col.w-act { width:296px; }
   .ol .c-amt .py { font-size:11px; padding:1px 8px; }
   .ol .c-cus { overflow:hidden; text-overflow:ellipsis; }
   .ol th { text-align:left; font-size:11.5px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.05em; padding:9px 12px; border-bottom:1px solid var(--border); white-space:nowrap; }
@@ -323,15 +323,59 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   dialog { border:1px solid var(--border); border-radius:var(--radius); background:var(--card);
     color:var(--ink); padding:20px; width:min(440px,92vw); }
   dialog::backdrop { background:rgba(0,0,0,.5); }
+
+  .wabtn { display:inline-flex; align-items:center; gap:6px; vertical-align:middle; margin-left:6px; padding:7px 9px; border-radius:8px; background:#16a34a1a; color:#16a34a; font-size:13px; font-weight:700; text-decoration:none; }
+  .wabtn:hover { background:#16a34a; color:#fff; }
+  .ol .c-st small.wait { display:block; margin-top:3px; font-size:11.5px; color:var(--ink-soft); } .ol .c-st small.wait.cold { color:var(--bad); font-weight:700; }
+  .qnote { display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin:0 0 12px; padding:10px 14px; border-radius:10px; background:#7c3aed12; font-size:13.5px; color:var(--ink-soft); }
+  .board { display:grid; grid-template-columns:repeat(5,minmax(200px,1fr)); gap:12px; align-items:start; overflow-x:auto; padding-bottom:8px; }
+  .bcol { background:var(--paper-soft); border:1px solid var(--border); border-radius:var(--radius); padding:10px; min-height:140px; transition:background .15s, border-color .15s; }
+  .bcol.over { border-color:var(--blue); background:var(--blue-light); }
+  .bcol-h { display:flex; align-items:center; gap:8px; margin:2px 2px 10px; font-size:12.5px; }
+  .bcol-h .n { font-weight:800; color:var(--ink-soft); } .bcol-h .tot { margin-left:auto; color:var(--ink-soft); font-weight:600; }
+  .bcard { background:var(--card); border:1px solid var(--border); border-radius:11px; padding:11px 12px; margin-bottom:8px; cursor:grab; box-shadow:0 1px 2px #0000000d; }
+  .bcard:hover { border-color:var(--blue); } .bcard:active { cursor:grabbing; }
+  .bc-top { display:flex; justify-content:space-between; gap:8px; font-size:14px; } .bc-top b { overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .bc-amt { font-weight:700; white-space:nowrap; font-size:13px; }
+  .bc-cus { font-size:12.5px; color:var(--ink-soft); margin-top:3px; } .bc-cus .ref { opacity:.7; margin-left:4px; }
+  .bc-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:7px; font-size:12px; }
+  .bc-due { font-weight:700; color:var(--ink-soft); } .bc-due.late { color:var(--bad); } .bc-due.today { color:var(--blue); }
+  .bc-act { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:9px; } .bc-act button { padding:6px 10px; font-size:12.5px; border-radius:8px; } .bc-act .wabtn { margin-left:auto; }
+  .bempty { text-align:center; color:var(--ink-soft); font-size:12.5px; padding:22px 0; border:1px dashed var(--border); border-radius:10px; }
+  .ins { display:grid; grid-template-columns:1.5fr repeat(4,1fr); gap:12px; margin:0 0 18px; }
+  .in { position:relative; background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; text-decoration:none; color:inherit; display:block; }
+  .in.link:hover { border-color:var(--blue); }
+  .in span { display:block; font-size:12px; color:var(--ink-soft); font-weight:600; } .in b { display:block; font-size:24px; letter-spacing:-.02em; margin:4px 0 2px; }
+  .in.big b { font-size:28px; } .in em { font-style:normal; font-size:12px; color:var(--ink-soft); } .in em.up { color:var(--ok); } .in em.down { color:var(--bad); }
+  .spark { position:absolute; right:14px; bottom:14px; width:78px; height:34px; } .spark rect { fill:var(--border); } .spark rect.now { fill:var(--blue); }
+  .findbtn { display:flex; align-items:center; gap:8px; width:100%; margin:0 0 14px; padding:9px 12px; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--ink-soft); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
+  .findbtn kbd { margin-left:auto; font:inherit; font-size:11px; border:1px solid var(--border); border-radius:5px; padding:1px 6px; }
+  #find { position:fixed; inset:0; z-index:100; background:#0009; display:flex; justify-content:center; align-items:flex-start; padding:9vh 14px 0; }
+  #find[hidden] { display:none; }
+  .findbox { width:100%; max-width:560px; background:var(--card); border:1px solid var(--border); border-radius:16px; overflow:hidden; box-shadow:0 24px 60px #0006; }
+  .findbox input { width:100%; border:0; border-bottom:1px solid var(--border); border-radius:0; padding:16px 18px; font:inherit; font-size:16px; background:transparent; color:var(--ink); outline:none; }
+  #find-list { max-height:56vh; overflow-y:auto; padding:6px; }
+  .fi { display:grid; grid-template-columns:78px 1fr; gap:0 10px; padding:9px 12px; border-radius:10px; cursor:pointer; }
+  .fi.on, .fi:hover { background:var(--blue-light); }
+  .fi .fk { grid-row:1 / 3; align-self:center; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); }
+  .fi b { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .fi small { font-size:12px; color:var(--ink-soft); }
+  @media (max-width:900px) {
+    .board { grid-template-columns:repeat(5,82vw); scroll-snap-type:x mandatory; } .bcol { scroll-snap-align:start; }
+    .ins { grid-template-columns:1fr 1fr; } .in.big { grid-column:1 / -1; }
+    .findbtn { position:absolute; top:8px; right:12px; width:auto; margin:0; padding:6px 10px; } .findbtn kbd, .findbtn span { display:none; }
+    .ol .c-act .wabtn { margin-left:6px; }
+  }
 </style>
 </head>
 <body>
 <div class="layout">
   <aside class="side">
     <div class="brand">A3D <span>back office</span></div>
+    <button class="findbtn" onclick="openFind()"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.500 16.500 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Search</span><kbd>/</kbd></button>
     <nav class="nav" id="nav">
       <a href="#/" data-route="">Dashboard</a>
       <a href="#/todo" data-route="todo">To-do</a>
+      <a href="#/board" data-route="board">Board</a>
       <a href="#/orders" data-route="orders">Orders</a>
       <a href="#/customers" data-route="customers">Customers</a>
       <a href="#/prices" data-route="prices">Prices</a>
@@ -341,6 +385,12 @@ export const ADMIN_HTML = String.raw`<!doctype html>
     <div class="who" id="who"></div>
   </aside>
   <main id="view"><p class="muted">Loading...</p></main>
+</div>
+<div id="find" hidden onclick="if(event.target===this)closeFind()">
+  <div class="findbox">
+    <input id="find-q" type="search" placeholder="Search orders, customers, or type what you want to do" autocomplete="off" oninput="findRender(this.value.trim())" onkeydown="findKey(event)">
+    <div id="find-list"></div>
+  </div>
 </div>
 
 <script>
@@ -395,17 +445,18 @@ function setNav(route) {
 // ------------------------------------------------------------- dashboard
 function dashboard() {
   window._todoBack = 'dashboard';
-  Promise.all([api('/stats'), api('/todo').catch(function () { return { orders: [] }; })]).then(function (both) {
+  Promise.all([api('/stats'), api('/todo').catch(function () { return { orders: [] }; }), api('/insights').catch(function () { return null; })]).then(function (both) {
     var s = both[0], td = both[1];
     var counts = {};
     s.byStatus.forEach(function (r) { counts[r.status] = r.n; });
     var open = (counts.new || 0) + (counts.quoted || 0) + (counts.approved || 0) + (counts.printing || 0);
     var html = '<div class="head"><div><h1>Dashboard</h1>' +
-      '<p class="sub">Jobs are all time. Visitors are the last 30 days.</p></div>' +
+      '<p class="sub">How the business is doing, and what needs you today.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">New 3D print order</button>' +
       '<button onclick="newOrder(\'dev\')">New web/app order</button></div></div>' +
+      insightsHtml(both[2]) +
       '<div class="card" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:center">' +
-      '<h2 style="margin:0">To-do</h2><a class="linkish" href="#/todo">See everything &rarr;</a></div>' +
+      '<h2 style="margin:0">To-do</h2><span><a class="linkish" href="#/board">Board</a> &nbsp; <a class="linkish" href="#/todo">See everything &rarr;</a></span></div>' +
       todoHtml(td.orders, true) + '</div>' +
       '<div class="tiles">' +
       '<div class="tile"><b>' + (counts.new || 0) + '</b><span>new requests waiting</span></div>' +
@@ -416,7 +467,7 @@ function dashboard() {
 
     html += '<h2>Pipeline</h2><div class="scroll"><table><tr>';
     ['new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid'].forEach(function (st) {
-      html += '<th>' + st + '</th>';
+      html += '<th>' + (STAGE[st] || st) + '</th>';
     });
     html += '</tr><tr>';
     ['new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid'].forEach(function (st) {
@@ -481,8 +532,12 @@ function orders() {
       (q ? '<button class="ghost" onclick="clearFilter()">Clear</button>' : '') + '</div>';
     var pick = TABS.filter(function (t) { return t[0] === tab; })[0] || TABS[0];
     var list = all.filter(pick[2]);
-    if (tab === 'quoted' && list.length) html += '<p class="muted" style="margin:0 0 10px">Waiting on the customer. When they say yes, press Move to accepted and it goes to your to-do.</p>';
-    html += list.length ? olTable('', '', list, { created: true, actions: tab === 'quoted' }) :
+    if (tab === 'quoted' && list.length) {
+      var old = list.filter(function (o) { return waitingDays(o) > 30; }).map(function (o) { return o.id; });
+      html += '<div class="qnote"><span>Waiting on the customer. When they say yes, press <b>Move to accepted</b> and it goes to your to-do. The green button sends a follow-up on WhatsApp.</span>' +
+        (old.length ? '<button class="ghost" onclick="clearOldQuotes([' + old.join(',') + '])">Clear ' + old.length + ' older than 30 days</button>' : '') + '</div>';
+    }
+    html += list.length ? olTable('', '', list, tab === 'quoted' ? {} : { created: true, actions: false }) :
       '<div class="card"><p class="muted" style="margin:0">' + (q ? 'No orders match that search.' : 'Nothing here.') + '</p></div>';
     if (d.orders.length >= 200) html += '<p class="muted">Showing the newest 200. Use the search box to find older ones.</p>';
     view.innerHTML = html;
@@ -567,14 +622,14 @@ function actionCell(o) {
   var n = nextStep(o);
   var h = n ? '<button class="primary" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + '</button>' : '';
   if (o.status === 'quoted') {
-    return h + '<button class="ghost" title="Customer said no" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'lost\'})">Lost</button>';
+    return h + '<button class="ghost" title="Customer said no" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'lost\'})">Lost</button>' + waBtn(o, 'quote');
   }
   var cur = o.status === 'paid' ? 'full' : (o.payment || '');
   h += '<select onclick="event.stopPropagation()" onchange="todoSet(' + o.id + ',{payment:this.value})" title="Payment">' +
     '<option value=""' + (cur === '' ? ' selected' : '') + '>Unpaid</option>' +
     '<option value="half"' + (cur === 'half' ? ' selected' : '') + '>Half paid</option>' +
     '<option value="full"' + (cur === 'full' ? ' selected' : '') + '>Paid</option></select>';
-  return h;
+  return h + waBtn(o);
 }
 function dueCell(o) {
   if (o.status === 'ready' || o.status === 'delivered' || o.status === 'paid') {
@@ -598,7 +653,7 @@ function orderRow(o, opts) {
       (o.customer_company && o.customer_company.trim().toLowerCase() !== String(o.customer_name || '').trim().toLowerCase() ? '<small>' + esc(o.customer_name) + '</small>' : '') + '</td>' +
     '<td class="c-amt">' + amountCell(o) + (opts.actions !== false ? '<div style="margin-top:4px">' + payPill(o) + '</div>' : '') + '</td>' +
     (opts.actions === false ? '<td class="c-pay">' + payPill(o) + '</td>' : '') +
-    '<td class="c-st">' + stagePill(o) + '</td>' +
+    '<td class="c-st">' + stagePill(o) + (o.status === 'quoted' && o.updated_at ? '<small class="wait' + (waitingDays(o) > 7 ? ' cold' : '') + '">' + (waitingDays(o) ? waitingDays(o) + (waitingDays(o) === 1 ? ' day' : ' days') + ' waiting' : 'sent today') + '</small>' : '') + '</td>' +
     (opts.created ? '<td class="c-crt muted">' + ago(o.created_at) + '</td>' : '') +
     (opts.actions === false ? '' : '<td class="c-act">' + actionCell(o) + '</td>') +
     '</tr>';
@@ -670,12 +725,224 @@ function todo() {
 }
 function todoSet(id, body) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify(body) })
-    .then(function () { return window._todoBack === 'todo' ? todo() : window._todoBack === 'orders' ? orders() : dashboard(); }).catch(showError);
+    .then(function () { return refreshList(); }).catch(showError);
 }
 function setDue(id, value, fromList) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
-    .then(function () { if (fromList) { return window._todoBack === 'todo' ? todo() : window._todoBack === 'orders' ? orders() : dashboard(); } orderDetail(id); }).catch(showError);
+    .then(function () { if (fromList) { return refreshList(); } orderDetail(id); }).catch(showError);
 }
+
+// ------------------------------------------------------------- whatsapp
+// Curacao numbers are often saved as seven digits, so fill in the country code.
+function waPhone(p) {
+  var d = String(p || '').replace(/[^0-9]/g, '').replace(/^00/, '');
+  if (!d) return '';
+  if (d.length === 7) d = '5999' + d;
+  else if (d.length === 8 && d.charAt(0) === '9') d = '599' + d;
+  return d.length >= 10 ? d : '';
+}
+function leftOf(o) {
+  var v = amountOf(o);
+  if (!v || o.status === 'paid' || o.payment === 'full') return 0;
+  return o.payment === 'half' ? v - Math.round(v / 2) : v;
+}
+var WA_LABEL = { quote: 'Follow up on quote', ready: 'Ready for pickup', pay: 'Payment reminder', update: 'Message customer' };
+function waKind(o) {
+  if (o.status === 'quoted') return 'quote';
+  if (o.status === 'ready') return 'ready';
+  if (o.status === 'delivered' && leftOf(o)) return 'pay';
+  return 'update';
+}
+function waText(o, kind) {
+  var name = String(o.customer_name || '').trim().split(' ')[0];
+  var hi = 'Hi' + (name ? ' ' + name : '') + ', ';
+  var what = whatOf(o) + ' (' + o.ref + ')';
+  var v = amountOf(o), left = leftOf(o);
+  if (kind === 'quote') return hi + 'just following up on the quote for ' + what + (v ? ', ' + money(v) : '') + '. Would you like to go ahead? Let me know and I will get started right away.';
+  if (kind === 'ready') return hi + 'good news! Your order ' + what + ' is ready for pickup at A3D Printing.' + (left ? ' The amount to pay is ' + money(left) + '.' : '') + ' Let me know when you are coming by.';
+  if (kind === 'pay') return hi + 'a friendly reminder about ' + what + '. There is still ' + money(left) + ' open. Thank you!';
+  return hi + 'about your order ' + what + ': ';
+}
+function waHref(o, kind) {
+  var ph = waPhone(o.customer_phone);
+  return ph ? 'https://wa.me/' + ph + '?text=' + encodeURIComponent(waText(o, kind || waKind(o))) : '';
+}
+function waBtn(o, kind, label) {
+  var href = waHref(o, kind);
+  if (!href) return '';
+  return '<a class="wabtn" target="_blank" rel="noopener" href="' + esc(href) + '" onclick="event.stopPropagation()" title="' + esc(WA_LABEL[kind || waKind(o)]) + '">' +
+    '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>' +
+    (label ? '<span>' + esc(label) + '</span>' : '') + '</a>';
+}
+function refreshList() {
+  var b = window._todoBack;
+  return b === 'todo' ? todo() : b === 'orders' ? orders() : b === 'board' ? board() : dashboard();
+}
+function waitingDays(o) {
+  var t = Date.parse(String(o.updated_at || o.created_at || '').replace(' ', 'T') + 'Z');
+  return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : 0;
+}
+function clearOldQuotes(ids) {
+  if (!confirm('Mark ' + ids.length + ' quote' + (ids.length === 1 ? '' : 's') + ' older than 30 days as lost? You can still find them under Lost.')) return;
+  Promise.all(ids.map(function (id) { return api('/orders/' + id, { method: 'POST', body: JSON.stringify({ status: 'lost' }) }); }))
+    .then(orders).catch(showError);
+}
+
+// ---------------------------------------------------------------- board
+var BOARD = [['new', 'New'], ['approved', 'Accepted'], ['printing', 'In progress'], ['ready', 'Ready for pickup'], ['delivered', 'To collect']];
+function boardCard(o) {
+  var d = dueLabel(o.due_date), n = nextStep(o), v = amountOf(o);
+  var showDue = o.due_date && ['new', 'approved', 'printing'].indexOf(o.status) !== -1;
+  return '<div class="bcard" draggable="true" ondragstart="boardDrag(event,' + o.id + ')" ondragend="boardDragEnd()" onclick="location.hash=\'#/order/' + o.id + '\'">' +
+    '<div class="bc-top"><b>' + esc(whatOf(o)) + '</b>' + (v ? '<span class="bc-amt">' + money(v) + '</span>' : '') + '</div>' +
+    '<div class="bc-cus">' + esc(o.customer_company || o.customer_name) + ' <span class="ref">' + esc(o.ref) + '</span></div>' +
+    '<div class="bc-meta">' + (showDue ? '<span class="bc-due ' + d.cls + '">' + esc(d.text) + '</span>' : '') + (v ? payPill(o) : '') + '</div>' +
+    '<div class="bc-act">' + (n ? '<button onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + ' &rarr;</button>' : '') +
+    (o.status === 'delivered' ? '<button onclick="event.stopPropagation();todoSet(' + o.id + ',{payment:\'full\'})">Mark paid</button>' : '') + waBtn(o) + '</div></div>';
+}
+function boardDrag(ev, id) {
+  ev.dataTransfer.setData('text/plain', String(id));
+  ev.dataTransfer.effectAllowed = 'move';
+  window._dragId = id;
+  document.body.classList.add('dragging');
+}
+function boardDragEnd() {
+  document.body.classList.remove('dragging');
+  [].forEach.call(document.querySelectorAll('.bcol.over'), function (c) { c.classList.remove('over'); });
+}
+function boardDrop(ev, status) {
+  ev.preventDefault();
+  var id = Number(ev.dataTransfer.getData('text/plain')) || window._dragId;
+  boardDragEnd();
+  if (id) todoSet(id, { status: status });
+}
+function board() {
+  window._todoBack = 'board';
+  var kind = sessionStorage.getItem('a3d.kind') || 'all';
+  api('/todo').then(function (d) {
+    var list = d.orders.filter(function (o) { return o.status !== 'quoted' && (kind === 'all' || (kind === 'dev' ? o.mode === 'dev' : o.mode !== 'dev')); });
+    var html = '<div class="head"><div><h1>Board</h1><p class="sub">Every job by stage. Drag a card to the next column, or press its button.</p></div>' +
+      '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">+ New order</button></div></div>' +
+      '<div class="olbar"><div class="seg">' + [['all', 'Everything'], ['print', '3D printing'], ['dev', 'Web &amp; app']].map(function (k) {
+        return '<a href="#/board" class="' + (k[0] === kind ? 'on' : '') + '" onclick="sessionStorage.setItem(\'a3d.kind\',\'' + k[0] + '\');board();return false">' + k[1] + '</a>';
+      }).join('') + '</div></div><div class="board">';
+    BOARD.forEach(function (c) {
+      var items = list.filter(function (o) { return o.status === c[0]; });
+      var total = 0;
+      items.forEach(function (o) { total += c[0] === 'delivered' ? leftOf(o) : amountOf(o); });
+      html += '<div class="bcol s-' + c[0] + '" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="boardDrop(event,\'' + c[0] + '\')">' +
+        '<div class="bcol-h"><span class="st s-' + c[0] + '">' + c[1] + '</span><span class="n">' + items.length + '</span>' +
+        (total ? '<span class="tot">' + money(total) + '</span>' : '') + '</div>' +
+        (items.length ? items.map(boardCard).join('') : '<div class="bempty">Nothing here</div>') + '</div>';
+    });
+    view.innerHTML = html + '</div>';
+  }).catch(showError);
+}
+
+// ------------------------------------------------------------- insights
+function spark(vals) {
+  var max = Math.max.apply(null, vals.concat([1])), w = 9, h = 34;
+  return '<svg class="spark" viewBox="0 0 ' + (vals.length * w) + ' ' + h + '" aria-hidden="true">' + vals.map(function (v, i) {
+    var bh = Math.max(2, Math.round(v / max * h));
+    return '<rect x="' + (i * w + 1) + '" y="' + (h - bh) + '" width="' + (w - 3) + '" height="' + bh + '" rx="1.500"' + (i === vals.length - 1 ? ' class="now"' : '') + '></rect>';
+  }).join('') + '</svg>';
+}
+function delta(now, before) {
+  if (!before) return now ? '<em class="up">new this month</em>' : '<em>no change</em>';
+  var p = Math.round((now - before) / before * 100);
+  return '<em class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(p) + '% vs last month</em>';
+}
+function insightsHtml(i) {
+  if (!i) return '';
+  return '<div class="ins">' +
+    '<div class="in big"><span>Received this month</span><b>' + money(i.month.received) + '</b>' + delta(i.month.received, i.last.received) + spark(i.weeks) + '</div>' +
+    '<div class="in"><span>Orders this month</span><b>' + i.month.orders + '</b>' + delta(i.month.orders, i.last.orders) + '</div>' +
+    '<div class="in"><span>Quotes that become orders</span><b>' + (i.winRate === null ? '&ndash;' : i.winRate + '%') + '</b><em>' + (i.decided ? 'last 90 days' : 'not enough yet') + '</em></div>' +
+    '<div class="in"><span>Average order</span><b>' + (i.average ? money(i.average) : '&ndash;') + '</b><em>last 90 days</em></div>' +
+    '<a class="in link" href="#/orders" onclick="sessionStorage.setItem(\'a3d.tab\',\'quoted\')"><span>Quotes waiting</span><b>' + i.quotes.waiting + '</b>' +
+      '<em class="' + (i.quotes.cold ? 'down' : '') + '">' + (i.quotes.cold ? i.quotes.cold + ' over a week old' : i.quotes.value ? money(i.quotes.value) + ' on the table' : 'all fresh') + '</em></a>' +
+    '</div>';
+}
+
+// --------------------------------------------------------------- search
+var findState = { timer: 0, items: [], sel: 0, customers: null };
+function openFind() {
+  var el = document.getElementById('find');
+  el.hidden = false;
+  var inp = document.getElementById('find-q');
+  inp.value = '';
+  findRender('');
+  setTimeout(function () { inp.focus(); }, 30);
+  if (!findState.customers) api('/customers').then(function (d) { findState.customers = d.customers; }).catch(function () {});
+}
+function closeFind() { document.getElementById('find').hidden = true; }
+function findGo(i) {
+  var it = findState.items[i];
+  if (!it) return;
+  closeFind();
+  if (it.run) return it.run();
+  location.hash = it.hash;
+}
+function findDraw() {
+  var box = document.getElementById('find-list');
+  box.innerHTML = findState.items.length ? findState.items.map(function (it, i) {
+    return '<a class="fi' + (i === findState.sel ? ' on' : '') + '" onclick="findGo(' + i + ')"><span class="fk">' + it.kind + '</span><b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small></a>';
+  }).join('') : '<p class="muted" style="margin:14px 16px">Nothing found.</p>';
+}
+function findRender(q) {
+  var quick = [
+    { kind: 'Do', title: 'New 3D print order', run: function () { newOrder('print'); } },
+    { kind: 'Do', title: 'New web or app order', run: function () { newOrder('dev'); } },
+    { kind: 'Go', title: 'To-do', hash: '#/todo' }, { kind: 'Go', title: 'Board', hash: '#/board' },
+    { kind: 'Go', title: 'Orders', hash: '#/orders' }, { kind: 'Go', title: 'Money', hash: '#/money' },
+    { kind: 'Go', title: 'Customers', hash: '#/customers' }, { kind: 'Go', title: 'Settings', hash: '#/settings' },
+  ];
+  var low = q.toLowerCase();
+  findState.sel = 0;
+  if (!q) { findState.items = quick; return findDraw(); }
+  var cust = (findState.customers || []).filter(function (c) {
+    return [c.name, c.company, c.phone, c.email].join(' ').toLowerCase().indexOf(low) !== -1;
+  }).slice(0, 5).map(function (c) {
+    return { kind: 'Customer', title: c.company || c.name, sub: [c.company ? c.name : '', c.phone || '', c.orders + ' order' + (c.orders === 1 ? '' : 's')].filter(Boolean).join(' · '), hash: '#/customer/' + c.id };
+  });
+  var acts = quick.filter(function (a) { return a.title.toLowerCase().indexOf(low) !== -1; });
+  findState.items = cust.concat(acts);
+  findDraw();
+  clearTimeout(findState.timer);
+  findState.timer = setTimeout(function () {
+    api('/orders?status=all&q=' + encodeURIComponent(q)).then(function (d) {
+      if (document.getElementById('find-q').value !== q) return;
+      var ords = d.orders.slice(0, 8).map(function (o) {
+        return { kind: 'Order', title: whatOf(o) + ' · ' + (o.customer_company || o.customer_name), sub: o.ref + ' · ' + (STAGE[o.status] || o.status) + (amountOf(o) ? ' · ' + money(amountOf(o)) : ''), hash: '#/order/' + o.id };
+      });
+      findState.items = ords.concat(cust).concat(acts);
+      findDraw();
+    }).catch(function () {});
+  }, 220);
+}
+function findKey(ev) {
+  if (ev.key === 'Escape') return closeFind();
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    var n = findState.items.length || 1;
+    findState.sel = (findState.sel + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    return findDraw();
+  }
+  if (ev.key === 'Enter') { ev.preventDefault(); findGo(findState.sel); }
+}
+document.addEventListener('keydown', function (ev) {
+  var t = ev.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+  if ((ev.key === 'k' && (ev.metaKey || ev.ctrlKey)) || (ev.key === '/' && !typing)) { ev.preventDefault(); openFind(); }
+});
+// Coming back to the app after a while shows fresh lists, not stale ones.
+var hiddenAt = 0;
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  var first = location.hash.replace(/^#\/?/, '').split('/')[0];
+  var a = document.activeElement;
+  if (hiddenAt && Date.now() - hiddenAt > 30000 && ['', 'todo', 'orders', 'board'].indexOf(first) !== -1 &&
+      document.getElementById('find').hidden && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) route();
+});
 
 // ---------------------------------------------------------------- money
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -831,7 +1098,7 @@ function orderDetail(id) {
       '<p class="sub"><span class="dot ' + (o.mode === 'dev' ? 'dev' : 'print') + '"></span><b>' + (o.mode === 'dev' ? 'Web &amp; app dev' : '3D printing') + '</b> &middot; ' +
       esc(o.customer_name) + (o.customer_company ? ' (' + esc(o.customer_company) + ')' : '') + ' &middot; ' + ago(o.created_at) +
       (o.source === 'counter' ? ' &middot; added by hand' : o.source === 'whatsapp' ? ' &middot; <b style="color:#16a34a">continued on WhatsApp</b>' : '') + '</p></div>' +
-      '<div class="bar" style="margin:0"><button onclick="moveOrderSide(' + o.id + ',\'' + (o.mode === 'dev' ? 'print' : 'dev') + '\')">' +
+      '<div class="bar" style="margin:0">' + waBtn(o, waKind(o), WA_LABEL[waKind(o)]) + (waKind(o) !== 'update' ? waBtn(o, 'update', 'Message') : '') + '<button onclick="moveOrderSide(' + o.id + ',\'' + (o.mode === 'dev' ? 'print' : 'dev') + '\')">' +
       (o.mode === 'dev' ? 'Move to 3D printing' : 'Move to Web &amp; app dev') + '</button>' +
       '<button class="danger" onclick="deleteOrder(' + o.id + ',\'' + esc(o.ref) + '\')">Delete order</button></div></div>' +
       '<div class="grid2"><div>';
@@ -1666,6 +1933,7 @@ function route() {
   var parts = h.split('/');
   setNav(parts[0] || '');
   if (parts[0] === 'todo') return todo();
+  if (parts[0] === 'board') return board();
   if (parts[0] === 'money') return moneyPage(parts[1]);
   if (parts[0] === 'new') return newOrderForm(parts[1]);
   if (parts[0] === 'orders') return orders();

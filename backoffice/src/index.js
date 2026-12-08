@@ -667,6 +667,44 @@ export async function adminRoutes(request, env, url, email) {
   // agreed price, or else its latest quote. Money counts as received when a
   // quote was paid online (on its paid date), or when the order was marked
   // Paid / Paid half by hand (on the date that was tapped).
+  // The dashboard's business numbers: this month against last, how many quotes
+  // turn into work, and which quotes are going cold.
+  if (p === '/insights' && method === 'GET') {
+    const { orders, payments } = await moneyRows(env);
+    const nowMs = Date.now();
+    const today = localParts(nowMs).day;
+    const thisM = today.slice(0, 7);
+    const lm = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1));
+    const lastM = lm.toISOString().slice(0, 7);
+    const mOf = (iso) => String(iso || '').slice(0, 7);
+    const sumIn = (m) => payments.filter((x) => mOf(x.at) === m).reduce((a, x) => a + x.cents, 0);
+    const cntIn = (m) => orders.filter((o) => mOf(o.created_at) === m && o.status !== 'lost').length;
+    const ms = (iso) => Date.parse(String(iso || '').replace(' ', 'T') + 'Z') || 0;
+    const recent = orders.filter((o) => nowMs - ms(o.created_at) < 90 * 864e5);
+    const won = recent.filter((o) => ['approved', 'printing', 'ready', 'delivered', 'paid', 'closed'].includes(o.status)).length;
+    const lost = recent.filter((o) => o.status === 'lost').length;
+    const valued = recent.filter((o) => o.value > 0 && o.status !== 'lost' && o.status !== 'quoted' && o.status !== 'new');
+    const quoted = orders.filter((o) => o.status === 'quoted');
+    const weeks = Array(8).fill(0);
+    for (const x of payments) {
+      const w = Math.floor((nowMs - ms(x.at)) / (7 * 864e5));
+      if (w >= 0 && w < 8) weeks[7 - w] += x.cents;
+    }
+    return json({
+      month: { received: sumIn(thisM), orders: cntIn(thisM) },
+      last: { received: sumIn(lastM), orders: cntIn(lastM) },
+      winRate: won + lost ? Math.round(100 * won / (won + lost)) : null,
+      decided: won + lost,
+      average: valued.length ? Math.round(valued.reduce((a, o) => a + o.value, 0) / valued.length) : 0,
+      quotes: {
+        waiting: quoted.length,
+        value: quoted.reduce((a, o) => a + (o.value || 0), 0),
+        cold: quoted.filter((o) => nowMs - ms(o.updated_at) > 7 * 864e5).length,
+      },
+      weeks,
+    });
+  }
+
   if (p === '/money' && method === 'GET') {
     const { orders, payments, what } = await moneyRows(env);
     const year = Number(url.searchParams.get('year')) || new Date().getUTCFullYear();
@@ -1160,15 +1198,15 @@ export async function adminRoutes(request, env, url, email) {
   if (p === '/orders' && method === 'GET') {
     const status = url.searchParams.get('status');
     const q = url.searchParams.get('q');
-    let sql = `SELECT o.*, c.name customer_name, c.email customer_email, c.company customer_company,
+    let sql = `SELECT o.*, c.name customer_name, c.email customer_email, c.company customer_company, c.phone customer_phone,
                (SELECT COUNT(*) FROM order_files f WHERE f.order_id = o.id) files,
                (SELECT q.total_cents FROM quotes q WHERE q.order_id = o.id AND q.status != 'draft' ORDER BY q.id DESC LIMIT 1) quote_cents
                FROM orders o JOIN customers c ON c.id = o.customer_id WHERE 1=1`;
     const binds = [];
     if (status && status !== 'all') { sql += ' AND o.status = ?'; binds.push(status); }
     if (q) {
-      sql += ' AND (o.ref LIKE ? OR c.name LIKE ? OR c.email LIKE ? OR c.company LIKE ? OR o.notes LIKE ?)';
-      binds.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+      sql += ' AND (o.ref LIKE ? OR c.name LIKE ? OR c.email LIKE ? OR c.company LIKE ? OR o.notes LIKE ? OR c.phone LIKE ?)';
+      binds.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
     }
     sql += ' ORDER BY o.created_at DESC LIMIT 200';
     const rows = await env.DB.prepare(sql).bind(...binds).all();
