@@ -403,6 +403,18 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .linkish { color:var(--blue); }
   .qnote { background:#b78bff14; }
 
+  .track { display:flex; gap:0; margin:6px 0 16px; }
+  .tstep { flex:1; display:flex; flex-direction:column; align-items:center; gap:7px; padding:0; border:0; background:none !important; box-shadow:none; border-radius:0; color:var(--ink-soft); font-size:12.5px; font-weight:600; position:relative; cursor:pointer; }
+  .tstep::before { content:""; position:absolute; top:15px; left:-50%; width:100%; height:2px; background:var(--border); }
+  .tstep:first-child::before { display:none; }
+  .tstep i { position:relative; z-index:1; font-style:normal; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--card); border:2px solid var(--border); font-size:13px; font-weight:800; }
+  .tstep.past::before, .tstep.now::before { background:var(--blue); }
+  .tstep.past i { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .tstep.now { color:var(--ink); } .tstep.now i { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 4px var(--blue-light), 0 0 18px var(--blue); }
+  .tnext { align-items:center; } .tnext .big { padding:12px 20px; font-size:15px; } .tnext .tlost { margin-left:auto; color:var(--ink-soft); }
+  .tdone { color:var(--ok); font-weight:700; }
+  .lostbox { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 14px; border-radius:10px; background:#ff4d6a14; margin-bottom:14px; }
+  @media (max-width:900px) { .tstep { font-size:10.5px; } .tstep i { width:28px; height:28px; } .tstep::before { top:13px; } .tnext .tlost { margin-left:0; } }
 </style>
 </head>
 <body>
@@ -768,6 +780,33 @@ function todoSet(id, body) {
 function setDue(id, value, fromList) {
   api('/orders/' + id, { method: 'POST', body: JSON.stringify({ due_date: value || '' }) })
     .then(function () { if (fromList) { return refreshList(); } orderDetail(id); }).catch(showError);
+}
+
+// The order page's stage picker: one line of steps and one clear next button,
+// instead of nine raw status buttons.
+function stageTrack(o) {
+  var dev = o.mode === 'dev';
+  var steps = [['new', 'New'], ['approved', 'Accepted'], ['printing', dev ? 'In progress' : 'Printing'], ['ready', dev ? 'Finished' : 'Ready'], ['delivered', dev ? 'Delivered' : 'Picked up']];
+  var done = o.status === 'paid' || o.status === 'closed';
+  var at = done ? 5 : o.status === 'quoted' ? 0 : Math.max(0, steps.map(function (x) { return x[0]; }).indexOf(o.status));
+  if (o.status === 'lost') {
+    return '<div class="lostbox"><span>This order is marked as <b>lost</b>: the customer did not go ahead.</span>' +
+      '<button onclick="setStatus(' + o.id + ',\'approved\')">Reopen it</button></div>';
+  }
+  var h = '<div class="track">' + steps.map(function (x, i) {
+    var cls = done || i < at ? 'past' : i === at ? 'now' : '';
+    return '<button class="tstep ' + cls + '" onclick="setStatus(' + o.id + ',\'' + x[0] + '\')"><i>' + (cls === 'past' ? '&#10003;' : i + 1) + '</i><span>' + x[1] + '</span></button>';
+  }).join('') + '</div>';
+  var n = nextStep(o);
+  var paidFull = o.payment === 'full' || o.status === 'paid';
+  h += '<div class="bar tnext">';
+  if (o.status === 'quoted') h += '<span class="muted">Quote sent, waiting on the customer.</span>';
+  if (done) h += '<span class="tdone">&#10003; All done: ' + (dev ? 'delivered' : 'picked up') + ' and paid.</span>';
+  else if (n) h += '<button class="primary big" onclick="setStatus(' + o.id + ',\'' + n.to + '\')">' + esc(n.label) + ' &rarr;</button>';
+  if (!done && !paidFull) h += '<button onclick="payState(' + o.id + ',\'full\')">Mark as paid</button>';
+  if (!done && paidFull) h += '<span class="tdone">&#10003; Paid</span>';
+  if (!done) h += '<button class="ghost tlost" onclick="setStatus(' + o.id + ',\'lost\')">Customer cancelled</button>';
+  return h + '</div><p class="muted" style="font-size:12.5px;margin:10px 0 14px">Made a mistake? Tap any step to jump back to it.</p>';
 }
 
 // ------------------------------------------------------------- whatsapp
@@ -1282,10 +1321,8 @@ function orderDetail(id) {
     }
     html += '</div>';
 
-    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Move it along</h2><div class="bar">';
-    ['new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid', 'closed', 'lost'].forEach(function (st) {
-      html += '<button ' + (st === o.status ? 'class="primary"' : '') + ' onclick="setStatus(' + o.id + ',\'' + st + '\')">' + st + '</button>';
-    });
+    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Where is this order?</h2>' + stageTrack(o);
+    html += '<div>';
     html += '</div><textarea id="note" placeholder="Add a note for yourself"></textarea>' +
       '<div class="bar" style="margin-top:8px"><button onclick="addNote(' + o.id + ')">Save note</button></div></div>';
 
