@@ -28,7 +28,12 @@ const mf = new Miniflare({
     if (p === '/query' && /TaxCode/.test(u.search)) return j({ QueryResponse: { TaxCode: [
       { Id: 'OB', Name: 'OB 6%', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r6' } }] } },
       { Id: 'EX', Name: 'Exempt', SalesTaxRateList: { TaxRateDetail: [{ TaxRateRef: { value: 'r0' } }] } }] } });
+    if (p === '/query' && /from%20Account/.test(u.search)) return j({ QueryResponse: { Account: [
+      { Id: 'a80', Name: 'Supplies', AccountType: 'Expense' }, { Id: 'b1', Name: 'MCB', AccountType: 'Bank' }] } });
     if (p === '/query') return j({ QueryResponse: {} });
+    if (p === '/vendor') return j({ Vendor: { Id: 'v1', DisplayName: 'Jose' } });
+    if (p === '/bill') return j({ Bill: { Id: 'bl1', TotalAmt: 300, Balance: 300 } });
+    if (p === '/billpayment') return j({ BillPayment: { Id: 'bp1' } });
     if (p === '/preferences') return j({ Preferences: { SalesFormsPrefs: { DefaultCustomerMessage: 'Pay to MCB account TEST-BANK-LINE, A3D Printing' } } });
     if (p === '/customer') return j({ Customer: { Id: 'c1' } });
     if (p === '/estimate' && req.method === 'POST') return j({ Estimate: { Id: 'e1', DocNumber: '1001' } });
@@ -118,6 +123,20 @@ await t("the estimate keeps Adrian's default message (bank details) and adds our
   const est = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
   const memo = JSON.parse(est[est.length - 1].body).CustomerMemo.value;
   assert(memo.startsWith('Pay to MCB account TEST-BANK-LINE') && /A3D reference A3D-\d{4}$/.test(memo), memo);
+});
+
+await t('a statement becomes a bill for the vendor, and money paid back is recorded against it', async () => {
+  const r = await post('/qbo/bill', { vendor: 'Jose', date: '2026-11-30', ref: 'Afrekening 202611',
+    lines: [{ description: 'Filament', amount: 200, account: 'Supplies' }, { description: 'Shipping', amount: 100, account: 'a80' }],
+    payments: [{ date: '2026-12-01', amount: 50, bank: 'MCB' }] });
+  const j = await r.json();
+  assert(r.status === 200 && j.bill.id === 'bl1' && j.payments.length === 1, JSON.stringify(j));
+  const bill = JSON.parse(calls.filter((c) => c.p === '/bill').pop().body);
+  assert(bill.VendorRef.value === 'v1' && bill.Line.length === 2 && bill.Line[0].AccountBasedExpenseLineDetail.AccountRef.value === 'a80', JSON.stringify(bill));
+  const pay = JSON.parse(calls.filter((c) => c.p === '/billpayment').pop().body);
+  assert(pay.Line[0].LinkedTxn[0].TxnId === 'bl1' && pay.CheckPayment.BankAccountRef.value === 'b1', JSON.stringify(pay));
+  const bad = await post('/qbo/bill', { vendor: 'Jose', date: '2026-11-30', lines: [{ description: 'x', amount: 5, account: 'Nope' }] });
+  assert(bad.status === 400, 'unknown account should fail');
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

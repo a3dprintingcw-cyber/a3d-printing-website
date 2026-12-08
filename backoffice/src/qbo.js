@@ -517,3 +517,68 @@ export async function recordPayment(env, conf, { customerId, invoiceId, amount, 
   const j = await api(env, conf, '/payment', { method: 'POST', body });
   return { id: j.Payment.Id };
 }
+
+/**
+ * Bills: money A3D owes someone, mostly Adrian's dad, who buys filament and
+ * parts on his card and sends a statement ("afrekening") afterwards. A bill
+ * per statement keeps what is still owed visible in QuickBooks, and paying
+ * it back is recorded against that same bill.
+ */
+async function vendorQuery(env, conf, where) {
+  const j = await api(env, conf,
+    '/query?query=' + encodeURIComponent('select Id, DisplayName from Vendor where ' + where + ' maxresults 20'));
+  return (j.QueryResponse && j.QueryResponse.Vendor) || [];
+}
+
+export async function findOrCreateVendor(env, conf, name) {
+  const clean = String(name || '').trim();
+  if (!clean) throw new Error('A bill needs a vendor name');
+  const exact = await vendorQuery(env, conf, "DisplayName = '" + q(clean) + "'");
+  if (exact.length) return { id: String(exact[0].Id), name: exact[0].DisplayName, created: false };
+  const made = await api(env, conf, '/vendor', { method: 'POST', body: { DisplayName: clean.slice(0, 100) } });
+  return { id: String(made.Vendor.Id), name: made.Vendor.DisplayName, created: true };
+}
+
+/** Expense, cost of sales and bank accounts, so a bill line and a payment can name one. */
+export async function accounts(env, conf) {
+  const j = await api(env, conf,
+    '/query?query=' + encodeURIComponent("select Id, Name, AccountType, AccountSubType, Active from Account where Active = true maxresults 500"));
+  const rows = (j.QueryResponse && j.QueryResponse.Account) || [];
+  return rows
+    .filter((a) => /Expense|Cost of Goods Sold|Bank|Credit Card/.test(a.AccountType))
+    .map((a) => ({ id: String(a.Id), name: a.Name, type: a.AccountType, sub: a.AccountSubType || '' }));
+}
+
+export async function createBill(env, conf, { vendorId, date, due, ref, memo, lines }) {
+  const body = {
+    VendorRef: { value: vendorId },
+    TxnDate: date,
+    ...(due ? { DueDate: due } : {}),
+    ...(ref ? { DocNumber: String(ref).slice(0, 21) } : {}),
+    ...(memo ? { PrivateNote: String(memo).slice(0, 4000) } : {}),
+    // Purchases abroad carry no OB, so the bill is taken as entered.
+    GlobalTaxCalculation: 'NotApplicable',
+    Line: lines.map((l) => ({
+      DetailType: 'AccountBasedExpenseLineDetail',
+      Amount: Math.round(Number(l.amount) * 100) / 100,
+      Description: String(l.description || '').slice(0, 4000),
+      AccountBasedExpenseLineDetail: { AccountRef: { value: String(l.accountId) } },
+    })),
+  };
+  const j = await api(env, conf, '/bill', { method: 'POST', body });
+  return { id: String(j.Bill.Id), total: j.Bill.TotalAmt, balance: j.Bill.Balance };
+}
+
+export async function payBill(env, conf, { vendorId, billId, amount, date, bankId, note }) {
+  const body = {
+    VendorRef: { value: vendorId },
+    PayType: 'Check',
+    CheckPayment: { BankAccountRef: { value: String(bankId) } },
+    TotalAmt: Math.round(Number(amount) * 100) / 100,
+    TxnDate: date,
+    ...(note ? { PrivateNote: note } : {}),
+    Line: [{ Amount: Math.round(Number(amount) * 100) / 100, LinkedTxn: [{ TxnId: billId, TxnType: 'Bill' }] }],
+  };
+  const j = await api(env, conf, '/billpayment', { method: 'POST', body });
+  return { id: String(j.BillPayment.Id) };
+}
