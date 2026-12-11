@@ -106,15 +106,16 @@ await t('an invoice made the old way (already paid) is never paid again', async 
   assert(calls.filter((c) => c.p === '/payment').length === before, 'old paid invoice paid again');
 });
 
-await t('a quote without OB (private customer) still carries the 0% tax code, OB quotes carry OB', async () => {
+await t('a quote without OB goes in as out of scope of tax, OB quotes carry OB', async () => {
   await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('qbo_tax_code', 'OB')").run();
   const o = await (await post('/orders', { name: 'Private Person' })).json();
   const before = calls.filter((c) => c.p === '/estimate' && c.method === 'POST').length;
   await post(`/orders/${o.id}/quote`, { lines: [{ description: 'Bat', qty: 1, unit_cents: 2750 }], tax: false });
   const est = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
   assert(est.length === before + 1, 'no estimate');
-  const line = JSON.parse(est[est.length - 1].body).Line[0];
-  assert(line.SalesItemLineDetail.TaxCodeRef && line.SalesItemLineDetail.TaxCodeRef.value === 'EX', JSON.stringify(line));
+  const estBody = JSON.parse(est[est.length - 1].body);
+  const line = estBody.Line[0];
+  assert(!line.SalesItemLineDetail.TaxCodeRef && estBody.GlobalTaxCalculation === 'NotApplicable', JSON.stringify(estBody));
   const o2 = await (await post('/orders', { name: 'Company NV' })).json();
   await post(`/orders/${o2.id}/quote`, { lines: [{ description: 'Keychains', qty: 100, unit_cents: 300 }], tax: true });
   const est2 = calls.filter((c) => c.p === '/estimate' && c.method === 'POST');
@@ -160,6 +161,14 @@ await t('a share of a shared order becomes its own invoice for that customer, wi
   assert(r.status === 200 && j.invoice.number && j.pdf_b64, JSON.stringify(j).slice(0, 200));
   const inv = JSON.parse(calls.filter((c) => c.p === '/invoice').pop().body);
   assert(inv.Line[0].SalesItemLineDetail.TaxCodeRef.value === 'OB' && inv.Line[0].SalesItemLineDetail.Qty === 4, JSON.stringify(inv));
+});
+
+await t('a sale without OB, when QuickBooks has only the OB code, goes in as out of scope of tax', async () => {
+  const o = await (await post('/orders', { name: 'Fuego' })).json();
+  const r = await post('/qbo/split-invoice', { order_ref: o.ref, customer: 'Fuego', tax: false, lines: [{ description: 'Keychain', qty: 20, unit_cents: 500 }] });
+  assert(r.status === 200, await r.text());
+  const inv = JSON.parse(calls.filter((c) => c.p === '/invoice').pop().body);
+  assert(inv.GlobalTaxCalculation === 'NotApplicable' && !inv.Line[0].SalesItemLineDetail.TaxCodeRef, JSON.stringify(inv));
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

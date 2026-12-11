@@ -453,6 +453,8 @@ export async function createEstimate(env, conf, { customerId, lines, ref, validU
     CustomerRef: { value: customerId },
     Line: toLines(lines, taxCode),
     CustomerMemo: await customerMemo(env, conf, ref),
+    // No OB code: the company only has OB, so a no-OB sale is marked out of scope of tax.
+    ...(taxCode ? {} : { GlobalTaxCalculation: 'NotApplicable' }),
     ...(validUntil ? { ExpirationDate: String(validUntil).slice(0, 10) } : {}),
     ...(customerEmail ? { BillEmail: { Address: customerEmail } } : {}),
     ...(currency ? { CurrencyRef: { value: currency } } : {}),
@@ -482,6 +484,7 @@ export async function invoiceFromEstimate(env, conf, estimateId) {
     ...(est.CurrencyRef ? { CurrencyRef: est.CurrencyRef } : {}),
     ...(est.BillEmail ? { BillEmail: est.BillEmail } : {}),
     ...(est.CustomerMemo ? { CustomerMemo: est.CustomerMemo } : {}),
+    ...(est.GlobalTaxCalculation ? { GlobalTaxCalculation: est.GlobalTaxCalculation } : {}),
     Line: (est.Line || [])
       .filter((l) => l.DetailType === 'SalesItemLineDetail')
       .map((l) => ({
@@ -636,6 +639,7 @@ export async function createInvoice(env, conf, { customerId, lines, ref, currenc
     CustomerRef: { value: customerId },
     Line: toLines(lines, taxCode),
     CustomerMemo: await customerMemo(env, conf, ref),
+    ...(taxCode ? {} : { GlobalTaxCalculation: 'NotApplicable' }),
     ...(currency ? { CurrencyRef: { value: currency } } : {}),
   };
   const j = await api(env, conf, '/invoice', { method: 'POST', body });

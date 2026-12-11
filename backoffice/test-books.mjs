@@ -76,7 +76,7 @@ await t('agreed price, paid in full: one invoice for exactly that amount, fully 
   assert(r.books.state === 'done', JSON.stringify(r.books));
   const inv = of('invoice'), pay = of('payment');
   assert(inv.length === 1 && inv[0].body.Line[0].Amount === 318, 'invoice ' + JSON.stringify(inv));
-  assert(inv[0].body.Line[0].SalesItemLineDetail.TaxCodeRef.value === '9', 'no tax on top of an agreed price');
+  assert(!inv[0].body.Line[0].SalesItemLineDetail.TaxCodeRef && inv[0].body.GlobalTaxCalculation === 'NotApplicable', 'no tax on top of an agreed price');
   assert(pay.length === 1 && pay[0].body.TotalAmt === 318, 'payment ' + JSON.stringify(pay));
   // pressing things again must not bill or pay twice
   await A('/orders/' + id, { payment: 'full' });

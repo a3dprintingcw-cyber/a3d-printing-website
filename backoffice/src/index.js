@@ -520,7 +520,7 @@ async function syncOrderBooks(env, orderId) {
       inv = await qbo.createInvoice(env, conf, {
         customerId: qboCustomerId, ref: order.ref, currency: conf.currency || null,
         lines: [{ description: what + ' (' + order.ref + ')', qty: 1, unit_cents: order.price_cents }],
-        taxCode: await zeroTaxCode(env, conf),
+        taxCode: null /* no OB: out of scope of tax */,
       });
       await log('Invoice ' + inv.number + ' made for the agreed price');
     }
@@ -577,7 +577,7 @@ async function syncEstimate(env, quoteId) {
       // either, or the books would show tax the customer was never asked for.
       // But this QuickBooks company insists every line has *a* tax code, so a
       // no-OB quote (private customers) gets the company's own 0% code.
-      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : await zeroTaxCode(env, conf),
+      taxCode: quote.tax_cents > 0 ? (conf.taxCode || null) : null /* no OB: out of scope of tax */,
       customerEmail: realEmail(customer.email),
     });
     await env.DB.prepare('UPDATE quotes SET qbo_estimate_id = ?, qbo_estimate_no = ?, qbo_error = NULL WHERE id = ?')
@@ -1211,7 +1211,7 @@ export async function adminRoutes(request, env, url, email) {
       const customerId = await qbo.findOrCreateCustomer(env, conf, { name: String(body.customer).trim() });
       const inv = await qbo.createInvoice(env, conf, {
         customerId, lines, ref: order.ref, currency: conf.currency || null,
-        taxCode: body.tax === false ? await zeroTaxCode(env, conf) : (conf.taxCode || null),
+        taxCode: body.tax === false ? null /* no OB: out of scope of tax */ : (conf.taxCode || null),
       });
       const pdf = await qbo.invoicePdf(env, conf, inv.id);
       let bin = ''; for (let i = 0; i < pdf.length; i += 0x8000) bin += String.fromCharCode.apply(null, pdf.subarray(i, i + 0x8000));
