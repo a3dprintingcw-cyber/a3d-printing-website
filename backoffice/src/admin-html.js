@@ -68,7 +68,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .pill.lost { background:#dc262622; color:var(--bad); }
   .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
   input, select, textarea, button { font:inherit; }
-  input[type=text], input[type=number], select, textarea {
+  input[type=text], input[type=number], input[type=date], input:not([type]), select, textarea {
     padding:9px 11px; border:1px solid var(--border); border-radius:9px;
     background:var(--paper); color:var(--ink); }
   textarea { width:100%; min-height:70px; resize:vertical; }
@@ -413,6 +413,76 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .tstep.now { color:var(--ink); } .tstep.now i { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 4px var(--blue-light), 0 0 18px var(--blue); }
   .tnext { align-items:center; } .tnext .big { padding:12px 20px; font-size:15px; } .tnext .tlost { margin-left:auto; color:var(--ink-soft); }
   .tdone { color:var(--ok); font-weight:700; }
+
+  /* ---- The order page: one hero that says where the order is, left to right ---- */
+  .ohero { position:relative; overflow:hidden; border:1px solid #3d7bff3d; border-radius:22px; padding:24px 26px 22px;
+    background:radial-gradient(700px 260px at 0% 0%, #3d7bff26, transparent 65%), radial-gradient(600px 300px at 100% 120%, #2ee6ff14, transparent 60%), var(--card);
+    box-shadow:0 0 0 1px #ffffff05 inset, 0 24px 60px -30px #3d7bff66; }
+  .ohero + .grid2 { margin-top:18px; } .ohero h1::before { display:none; }
+  .ohead { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; }
+  .oref { margin:0 0 6px; font-size:12.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft); font-weight:700; }
+  .oref b { color:var(--blue); font-family:ui-monospace,Menlo,monospace; letter-spacing:.02em; } .oref .wa { color:#3dffa0; }
+  .ohero h1 { font-size:38px; line-height:1.05; margin:0; letter-spacing:-.035em; } .ohero h1 small { font-size:.6em; color:var(--blue); font-weight:800; margin-right:4px; }
+  .owho { margin:8px 0 0; font-size:15.5px; color:var(--ink-soft); } .owho a { color:var(--ink); font-weight:700; text-decoration:none; } .owho a:hover { color:var(--blue); }
+  .oacts { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .oacts .wabtn { margin-left:0; padding:10px 14px; border-radius:999px; font-weight:700; }
+  .omore { position:relative; } .omore summary { list-style:none; cursor:pointer; padding:9px 14px; border-radius:999px; border:1px solid var(--border); font-weight:600; font-size:14px; }
+  .omore summary::-webkit-details-marker { display:none; }
+  .omore > div { position:absolute; right:0; top:calc(100% + 6px); z-index:5; display:flex; flex-direction:column; gap:6px; padding:8px; min-width:210px; border-radius:14px; background:var(--paper-soft); border:1px solid var(--border); box-shadow:0 18px 40px -12px #000; }
+  .omore > div button { border-radius:10px; text-align:left; }
+
+  .flow { display:flex; margin:26px 0 6px; }
+  .fstep { flex:1; position:relative; display:flex; flex-direction:column; align-items:center; gap:9px; padding:0; border:0; background:none !important; box-shadow:none; border-radius:0; color:var(--ink-soft); font-size:13.5px; font-weight:700; cursor:pointer; }
+  .fstep::before { content:""; position:absolute; top:21px; left:-50%; width:100%; height:4px; border-radius:4px; background:#ffffff12; }
+  .fstep:first-child::before { display:none; }
+  .fstep i { position:relative; z-index:1; font-style:normal; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; background:var(--paper-soft); border:2px solid #ffffff1c; font-size:16px; font-weight:800; transition:transform .15s; }
+  .fstep:hover i { transform:scale(1.08); }
+  .fstep small { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--blue); min-height:14px; }
+  .fstep.past::before, .fstep.now::before { background:linear-gradient(90deg, #3d7bff, #2ee6ff); box-shadow:0 0 14px #3d7bff; }
+  .fstep.past { color:var(--ink); } .fstep.past i { background:linear-gradient(135deg, #3d7bff, #2ee6ff); border-color:transparent; color:#04121f; }
+  .fstep.now { color:#fff; } .fstep.now i { border-color:#2ee6ff; color:#2ee6ff; background:#0a1a2c; animation:fpulse 2s ease-out infinite; }
+  .fstep.alldone i { background:linear-gradient(135deg, #3dffa0, #2ee6ff); }
+  @keyframes fpulse { 0% { box-shadow:0 0 0 0 #2ee6ff88, 0 0 22px #3d7bff; } 70% { box-shadow:0 0 0 14px #2ee6ff00, 0 0 22px #3d7bff; } 100% { box-shadow:0 0 0 0 #2ee6ff00, 0 0 22px #3d7bff; } }
+  @media (prefers-reduced-motion:reduce) { .fstep.now i, .gantt u.run { animation:none; } }
+  .ohero .tnext { margin:14px 0 0; } .ohero .tnext .big { padding:13px 24px; font-size:16px; box-shadow:0 8px 30px -8px #3d7bff; }
+  .fhint { font-size:12.5px; color:var(--ink-soft); margin:10px 0 0; }
+
+  .otiles { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin-top:22px; }
+  .otile { text-align:left; padding:14px 16px; border-radius:16px; border:1px solid #ffffff12; background:#ffffff07; cursor:pointer; color:var(--ink); font-weight:400; }
+  .otile:hover { border-color:#3d7bff66; }
+  .otile span { display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-soft); font-weight:700; }
+  .otile b { display:block; font-size:22px; letter-spacing:-.02em; margin:6px 0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .otile em { font-style:normal; font-size:12.5px; color:var(--ink-soft); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .otile.late b, .otile.bad b { color:var(--bad); } .otile.late { border-color:#ff4d6a55; background:#ff4d6a0f; }
+  .otile.today b, .otile.tight b, .otile.warn b { color:var(--warn); } .otile.ok b { color:var(--ok); } .otile.none b { color:var(--ink-soft); }
+  details.qfold > summary { cursor:pointer; font-size:17px; font-weight:700; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+  details.qfold > summary::-webkit-details-marker { display:none; }
+  details.qfold > summary::after { content:"+"; font-size:22px; color:var(--blue); } details.qfold[open] > summary::after { content:"\2212"; }
+  details.qfold[open] > summary { margin-bottom:12px; }
+
+  /* ---- The plan as a picture: one lane per printer, time runs left to right ---- */
+  .gantt { margin:12px 0 4px; }
+  .grow { display:grid; grid-template-columns:74px minmax(0, 1fr) 82px; gap:10px; align-items:center; margin-bottom:8px; font-size:13.5px; }
+  .grow > b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .grow > span { text-align:right; color:var(--ink-soft); font-size:12.5px; white-space:nowrap; }
+  .grow > b small { display:block; font-weight:500; font-size:11px; color:var(--ink-soft); }
+  .gbar { position:relative; height:34px; border-radius:9px; background:#ffffff08; overflow:hidden; }
+  .gaxis { height:16px; background:none; overflow:visible; } .gaxis i { position:absolute; top:0; font-style:normal; font-size:10.5px; color:var(--ink-soft); transform:translateX(-50%); white-space:nowrap; font-family:ui-monospace,Menlo,monospace; }
+  .gaxis i:first-child { transform:none; }
+  .gantt s { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(135deg, #ffffff09 0 6px, transparent 6px 12px); text-decoration:none; }
+  .gantt u { position:absolute; top:4px; bottom:4px; border-radius:6px; text-decoration:none; background:linear-gradient(135deg, #3d7bff, #2ee6ff); color:#04121f; font-size:11.5px; font-weight:800; display:grid; place-items:center; overflow:hidden; min-width:3px; box-shadow:0 0 12px #3d7bff66; }
+  .gantt u.done { background:#3dffa0aa; box-shadow:none; }
+  .gantt u.run { background:linear-gradient(90deg, #3d7bff, #2ee6ff, #3d7bff); background-size:200% 100%; animation:gflow 2.2s linear infinite; }
+  @keyframes gflow { to { background-position:-200% 0; } }
+  .gantt .gnow { position:absolute; top:0; bottom:0; width:2px; background:#fff; box-shadow:0 0 8px #fff; z-index:2; }
+  .glegend { font-size:12px; color:var(--ink-soft); margin:0 0 6px; display:flex; gap:14px; flex-wrap:wrap; }
+  .glegend i { display:inline-block; width:14px; height:10px; border-radius:3px; vertical-align:-1px; margin-right:5px; background:linear-gradient(135deg, #3d7bff, #2ee6ff); }
+  .glegend i.n { background:repeating-linear-gradient(135deg, #ffffff22 0 3px, transparent 3px 6px); border:1px solid #ffffff1c; }
+  @media (max-width:900px) {
+    .ohero { padding:18px 16px 16px; border-radius:18px; } .ohero h1 { font-size:27px; }
+    .flow { margin-top:20px; } .fstep { font-size:10.5px; gap:6px; } .fstep i { width:36px; height:36px; font-size:13px; } .fstep::before { top:16px; height:3px; } .fstep small { font-size:9px; }
+    .otiles { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; } .otile b { font-size:19px; }
+    .ohero .tnext .big { flex:1 1 100%; }
+    .grow { grid-template-columns:58px minmax(0, 1fr) 68px; gap:8px; font-size:12.5px; } .gbar { height:30px; } .grow > b small { display:none; }
+  }
   .pform { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap:10px 12px; margin-bottom:12px; }
   .pform label { display:block; font-size:12px; color:var(--ink-soft); margin-bottom:4px; }
   .pform input { width:100%; min-width:0; }
@@ -445,11 +515,11 @@ export const ADMIN_HTML = String.raw`<!doctype html>
       <a href="#/todo" data-route="todo">To-do</a>
       <a href="#/board" data-route="board">Board</a>
       <a href="#/orders" data-route="orders">Orders</a>
+      <a href="#/calc" data-route="calc">Time calculator</a>
       <a href="#/customers" data-route="customers">Customers</a>
       <a href="#/prices" data-route="prices">Prices</a>
-      <a href="#/settings" data-route="settings">Settings</a>
-      <a href="#/calc" data-route="calc">Time calculator</a>
       <a href="#/money" data-route="money">Money</a>
+      <a href="#/settings" data-route="settings">Settings</a>
     </nav>
     <div class="who" id="who"></div>
   </aside>
@@ -831,9 +901,10 @@ function stageTrack(o) {
     return '<div class="lostbox"><span>This order is marked as <b>lost</b>: the customer did not go ahead.</span>' +
       '<button onclick="setStatus(' + o.id + ',\'approved\')">Reopen it</button></div>';
   }
-  var h = '<div class="track">' + steps.map(function (x, i) {
-    var cls = done || i < at ? 'past' : i === at ? 'now' : '';
-    return '<button class="tstep ' + cls + '" onclick="setStatus(' + o.id + ',\'' + x[0] + '\')"><i>' + (cls === 'past' ? '&#10003;' : i + 1) + '</i><span>' + x[1] + '</span></button>';
+  var h = '<div class="flow">' + steps.map(function (x, i) {
+    var cls = done ? 'past alldone' : i < at ? 'past' : i === at ? 'now' : '';
+    return '<button class="fstep ' + cls + '" title="Move this order to ' + x[1] + '" onclick="setStatus(' + o.id + ',\'' + x[0] + '\')"><i>' + (cls.indexOf('past') === 0 ? '&#10003;' : i + 1) + '</i><span>' + x[1] + '</span>' +
+      '<small>' + (cls === 'now' ? (o.status === 'quoted' ? 'Quoted' : 'Now') : '') + '</small></button>';
   }).join('') + '</div>';
   var n = nextStep(o);
   var paidFull = o.payment === 'full' || o.status === 'paid';
@@ -844,7 +915,7 @@ function stageTrack(o) {
   if (!done && !paidFull) h += '<button onclick="payState(' + o.id + ',\'full\')">Mark as paid</button>';
   if (!done && paidFull) h += '<span class="tdone">&#10003; Paid</span>';
   if (!done) h += '<button class="ghost tlost" onclick="setStatus(' + o.id + ',\'lost\')">Customer cancelled</button>';
-  return h + '</div><p class="muted" style="font-size:12.5px;margin:10px 0 14px">Made a mistake? Tap any step to jump back to it.</p>';
+  return h + '</div><p class="fhint">Made a mistake? Tap any step to jump back to it.</p>';
 }
 
 // ------------------------------------------------------------- whatsapp
@@ -1193,6 +1264,48 @@ function addFiles(id, input) {
 
 // ----------------------------------------------------------- order detail
 var current = null;
+function jumpTo(id) { var el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+// The top of the order page. One look answers: what is it, for whom, where is
+// it in the flow (left to right), and the four numbers that matter.
+function orderHero(o, d) {
+  var dev = o.mode === 'dev';
+  var qty = String(o.quantity || '').trim();
+  var who = o.customer_company || o.customer_name;
+  var also = o.customer_company && String(o.customer_company).toLowerCase() !== String(o.customer_name || '').toLowerCase() ? o.customer_name : '';
+  var h = '<div class="ohero"><div class="ohead"><div>' +
+    '<p class="oref"><span class="dot ' + (dev ? 'dev' : 'print') + '"></span><b>' + esc(o.ref) + '</b> &middot; ' + (dev ? 'Web &amp; app dev' : '3D printing') +
+    (o.source === 'counter' ? ' &middot; added by hand' : o.source === 'whatsapp' ? ' &middot; <span class="wa">WhatsApp</span>' : '') + ' &middot; ' + ago(o.created_at) + '</p>' +
+    '<h1>' + (/^[0-9]+$/.test(qty) ? '<small>' + qty + ' &times;</small> ' : '') + esc(whatOf(o)) + '</h1>' +
+    '<p class="owho">for <a href="#/customer/' + o.customer_id + '">' + esc(who) + '</a>' + (also ? ' &middot; ' + esc(also) : '') + '</p></div>' +
+    '<div class="oacts">' + waBtn(o, waKind(o), WA_LABEL[waKind(o)]) + (waKind(o) !== 'update' ? waBtn(o, 'update', 'Message') : '') +
+    '<details class="omore"><summary>More</summary><div>' +
+    '<button onclick="moveOrderSide(' + o.id + ',\'' + (dev ? 'print' : 'dev') + '\')">' + (dev ? 'Move to 3D printing' : 'Move to Web &amp; app dev') + '</button>' +
+    '<button class="danger" onclick="deleteOrder(' + o.id + ',\'' + esc(o.ref) + '\')">Delete order</button></div></details></div></div>';
+  h += stageTrack(o);
+
+  var due = dueLabel(o.due_date);
+  var closed = ['delivered', 'paid', 'closed', 'lost', 'ready'].indexOf(o.status) !== -1;
+  // Today, Tomorrow and "2 days late" are the headline; a plain future date gets "in N days" under it.
+  var dueDate = o.due_date ? new Date(o.due_date + 'T12:00:00') : null;
+  var dueIn = dueDate ? Math.round((dueDate - new Date(dayOffset(0) + 'T12:00:00')) / 86400000) : 0;
+  var plainDay = dueIn <= 1;
+  var dueShort = dueDate ? dueDate.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  var dueLong = dueDate ? dueDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  var q = (d.quotes || [])[0];
+  var price = o.price_cents || (q && q.total_cents) || 0;
+  var paid = o.payment === 'full' || o.status === 'paid';
+  var left = !price || paid ? 0 : o.payment === 'half' ? price - Math.round(price / 2) : price;
+  h += '<div class="otiles">' +
+    '<button class="otile ' + (o.due_date ? (closed ? '' : due.cls) : 'none') + '" onclick="jumpTo(\'secdue\')"><span>Due</span><b>' + esc(!o.due_date ? 'No date' : closed || !plainDay ? dueShort : due.text) + '</b>' +
+    '<em>' + (!o.due_date ? 'Tap to set one' : closed ? dueLong : plainDay ? dueLong : 'In ' + dueIn + ' days') + '</em></button>' +
+    '<button class="otile ' + (price ? '' : 'none') + '" onclick="jumpTo(\'secprice\')"><span>Price</span><b>' + (price ? money(price) : 'Not set') + '</b>' +
+    '<em>' + (o.price_cents ? 'Agreed price' : q ? 'From the quote' : 'Tap to set one') + '</em></button>' +
+    '<button class="otile ' + (paid ? 'ok' : o.payment === 'half' ? 'warn' : price ? '' : 'none') + '" onclick="jumpTo(\'secdue\')"><span>Payment</span><b>' + (paid ? 'Paid' : o.payment === 'half' ? 'Half paid' : 'Not paid') + '</b>' +
+    '<em>' + (paid ? 'In full' : left ? money(left) + ' still to come' : 'No price yet') + '</em></button>' +
+    (dev ? '' : '<button class="otile none" id="tileplan" onclick="jumpTo(\'planbody\')"><span>Printing</span><b>Not planned</b><em>Tap to plan it</em></button>') +
+    '</div></div>';
+  return h;
+}
 // The quote lines and the note are only on screen until saved. Anything that
 // redraws this order (a date, a payment, new files) must not wipe them.
 function snapshotDraft() {
@@ -1209,14 +1322,7 @@ function orderDetail(id) {
   api('/orders/' + id).then(function (d) {
     current = d;
     var o = d.order;
-    var html = '<div class="head"><div><h1>' + esc(o.ref) + ' ' + pill(o.status) + '</h1>' +
-      '<p class="sub"><span class="dot ' + (o.mode === 'dev' ? 'dev' : 'print') + '"></span><b>' + (o.mode === 'dev' ? 'Web &amp; app dev' : '3D printing') + '</b> &middot; ' +
-      esc(o.customer_name) + (o.customer_company ? ' (' + esc(o.customer_company) + ')' : '') + ' &middot; ' + ago(o.created_at) +
-      (o.source === 'counter' ? ' &middot; added by hand' : o.source === 'whatsapp' ? ' &middot; <b style="color:#16a34a">continued on WhatsApp</b>' : '') + '</p></div>' +
-      '<div class="bar" style="margin:0">' + waBtn(o, waKind(o), WA_LABEL[waKind(o)]) + (waKind(o) !== 'update' ? waBtn(o, 'update', 'Message') : '') + '<button onclick="moveOrderSide(' + o.id + ',\'' + (o.mode === 'dev' ? 'print' : 'dev') + '\')">' +
-      (o.mode === 'dev' ? 'Move to 3D printing' : 'Move to Web &amp; app dev') + '</button>' +
-      '<button class="danger" onclick="deleteOrder(' + o.id + ',\'' + esc(o.ref) + '\')">Delete order</button></div></div>' +
-      '<div class="grid2"><div>';
+    var html = orderHero(o, d) + '<div class="grid2"><div>';
 
     html += '<div class="card"><h2 style="margin-top:0">The request</h2><dl class="kv">';
     if (o.mode === 'dev') {
@@ -1257,11 +1363,11 @@ function orderDetail(id) {
     }
     html += '<label class="linkish" style="display:inline-block;margin-top:8px;cursor:pointer">+ Add files' +
       '<input type="file" multiple style="display:none" onchange="addFiles(' + o.id + ', this)"></label>';
-    html += '<h2>Agreed price</h2><div class="bar">' +
+    html += '<h2 id="secprice">Agreed price</h2><div class="bar">' +
       '<input id="oprice" inputmode="decimal" placeholder="' + CUR + ' e.g. 50" value="' + (o.price_cents ? (o.price_cents / 100).toFixed(2) : '') + '" style="max-width:160px">' +
       '<button onclick="savePrice(' + o.id + ')">Save price</button>' +
       (o.price_cents ? '<span class="muted">' + payLine(o) + '</span>' : '<span class="muted">No quote needed for a simple deal</span>') + '</div>';
-    html += '<h2>Due date &amp; payment</h2><div class="bar">' +
+    html += '<h2 id="secdue">Due date &amp; payment</h2><div class="bar">' +
       '<input type="date" value="' + esc(o.due_date || '') + '" onchange="setDue(' + o.id + ', this.value)" style="max-width:180px">' +
       '<span class="muted">' + esc(dueLabel(o.due_date).text) + '</span></div><div class="bar">' +
       '<button class="' + (o.payment === 'half' ? 'primary' : '') + '" onclick="payState(' + o.id + ',\'' + (o.payment === 'half' ? '' : 'half') + '\')">Paid half</button>' +
@@ -1327,7 +1433,8 @@ function orderDetail(id) {
     }
     PRICES = d.prices || [];
     TAX_PCT = d.taxPct || 0;
-    html += '<div class="card"><h2 style="margin-top:0">Build a quote</h2>' +
+    var foldQuote = (o.price_cents || d.quotes.length) && !(draft && draft.rows.length);
+    html += '<details class="card qfold"' + (foldQuote ? '' : ' open') + '><summary>' + (d.quotes.length ? 'Build another quote' : 'Build a quote') + '</summary>' +
       '<table class="lines" id="lines"><thead><tr><th>Item</th><th style="width:78px">Qty</th>' +
       '<th style="width:110px">Price each</th><th style="width:90px;text-align:right">Line</th><th style="width:48px"></th>' +
       '</tr></thead><tbody></tbody></table>' +
@@ -1338,12 +1445,12 @@ function orderDetail(id) {
         : '') +
       '<div id="qsum" class="qsum"></div>' +
       '<div class="bar" style="margin-top:14px">' +
-      '<button class="primary" onclick="saveQuote(' + o.id + ')">Create quote and payment link</button></div></div>';
+      '<button class="primary" onclick="saveQuote(' + o.id + ')">Create quote and payment link</button></div></details>';
 
     html += '</div><div>';
     html += '<div class="card"><h2 style="margin-top:0">Customer</h2><dl class="kv">' +
       '<dt>Name</dt><dd><a class="linkish" href="#/customer/' + o.customer_id + '">' + esc(o.customer_name) + '</a></dd>' +
-      '<dt>Company</dt><dd>' + (o.customer_company ? esc(o.customer_company) : '<span class="muted">-</span>') + '</dd>' +
+      (o.customer_company && String(o.customer_company).toLowerCase() !== String(o.customer_name || '').toLowerCase() ? '<dt>Company</dt><dd>' + esc(o.customer_company) + '</dd>' : '') +
       '<dt>Email</dt><dd>' + (hasEmail(o.customer_email)
         ? '<a class="linkish" href="mailto:' + esc(o.customer_email) + '">' + esc(o.customer_email) + '</a>'
         : '<span class="muted">no email</span>') + '</dd>' +
@@ -1356,12 +1463,12 @@ function orderDetail(id) {
     if (d.history.length) {
       html += '<p class="muted" style="margin-bottom:4px;margin-top:12px">Earlier orders</p>';
       d.history.forEach(function (h) {
-        html += '<div class="muted"><a class="linkish" href="#/order/' + h.id + '">' + esc(h.ref) + '</a> ' + esc(h.status) + '</div>';
+        html += '<div class="muted"><a class="linkish" href="#/order/' + h.id + '">' + esc(h.ref) + '</a> ' + esc(STAGE[h.status] || h.status) + '</div>';
       });
     }
     html += '</div>';
 
-    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Where is this order?</h2>' + stageTrack(o) + booksLine(o, d.quotes || []);
+    html += '<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Books &amp; notes</h2>' + booksLine(o, d.quotes || []);
     html += '<div>';
     html += '</div><textarea id="note" placeholder="Add a note for yourself"></textarea>' +
       '<div class="bar" style="margin-top:8px"><button onclick="addNote(' + o.id + ')">Save note</button></div></div>';
@@ -1461,8 +1568,8 @@ function drawPlan(id, d) {
     '<div><label>Fit on one plate</label><input id="pper" type="number" min="1" value="' + esc(inp.perPlate || '') + '" placeholder="e.g. 17"></div>' +
     '<div><label>Time for one plate</label><div class="ptime"><input id="ph" type="number" min="0" value="' + (mins ? Math.floor(mins / 60) : '') + '" placeholder="1"><span>h</span>' +
     '<input id="pm" type="number" min="0" max="59" value="' + (mins ? mins % 60 : '') + '" placeholder="35"><span>min</span></div></div>' +
-    '<div><label>Grams per piece</label><input id="pg" type="number" min="0" step="0.1" placeholder="optional" value="' + esc(grams) + '"></div>' +
-    '<div><label>How many printers</label><input id="pcount" type="number" min="1" max="' + (id ? d.printers.length : 50) + '" value="' + (planCountNow() + planExtra) + '" onchange="planCount(this, ' + (id ? d.printers.length : 50) + ')"></div></div>' +
+    '<div><label>Grams each</label><input id="pg" type="number" min="0" step="0.1" placeholder="g" value="' + esc(grams) + '"></div>' +
+    '<div><label>Printers</label><input id="pcount" type="number" min="1" max="' + (id ? d.printers.length : 50) + '" value="' + (planCountNow() + planExtra) + '" onchange="planCount(this, ' + (id ? d.printers.length : 50) + ')"></div></div>' +
     '<div class="pchips">';
   d.printers.forEach(function (p) {
     html += '<button type="button" data-n="' + esc(p.name) + '" class="' + (planSel[p.name] ? 'primary' : '') + '" onclick="planToggle(this)">' +
@@ -1497,14 +1604,50 @@ function drawPlan(id, d) {
         ' <span class="muted">(' + st.pieces + ' pieces)</span></span></li>';
     });
     html += '<li><time>' + ptime(pl.finish) + '</time><span><b>Last plate done.</b> Rings on, count, pack.</span></li></ul>';
-    html += '<div class="scroll"><table><tr><th>Printer</th><th class="right">Plates</th><th class="right">Pieces</th><th class="right">Done</th></tr>';
-    pl.printers.forEach(function (p) {
-      html += '<tr><td>' + esc(p.name) + '</td><td class="right">' + p.plates + '</td><td class="right">' + p.pieces + '</td><td class="right" style="white-space:nowrap">' + ptime(p.done).replace(/ \d+ \w+ /, ' ') + '</td></tr>';
-    });
-    html += '</table></div>';
+    html += '<h2>The printers, left to right</h2>' + planGantt(pl);
     if (pl.idle.length) html += '<p class="muted" style="margin:8px 0 0">Not needed for this job: ' + esc(pl.idle.join(', ')) + '.</p>';
   }
   box.innerHTML = html;
+  var tile = document.getElementById('tileplan');
+  if (tile && id) {
+    var tv = (d.verdict || {}).state;
+    tile.className = 'otile ' + (pl ? (tv === 'late' ? 'late' : tv === 'tight' ? 'tight' : 'ok') : 'none');
+    tile.innerHTML = '<span>' + (pl ? 'Printed by' : 'Printing') + '</span><b>' + (pl ? ptime(pl.finish).replace(/ \d+ \w+ /, ' ') : 'Not planned') + '</b><em>' +
+      (pl ? pl.plates + (pl.plates === 1 ? ' plate' : ' plates') + ' on ' + pl.printers.length + (pl.printers.length === 1 ? ' printer' : ' printers') : 'Tap to plan it') + '</em>';
+  }
+}
+// One lane per printer. Each block is a plate, striped stretches are the
+// quiet hours when nobody clears a bed, the white line is now.
+function planGantt(pl) {
+  var t0 = Date.parse(pl.start), t1 = Date.parse(pl.finish), span = Math.max(60000, t1 - t0), now = Date.now();
+  var pct = function (t) { return Math.max(0, Math.min(100, (t - t0) / span * 100)); };
+  var hours = span / 3600000, narrow = window.innerWidth < 900;
+  var step = hours <= (narrow ? 3 : 5) ? 1 : hours <= (narrow ? 6 : 10) ? 2 : hours <= (narrow ? 14 : 26) ? 4 : hours <= 60 ? 12 : hours <= 150 ? 24 : 72;
+  var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var lab = function (t) {
+    var d = new Date(t - 4 * 3600000), hm = ('0' + d.getUTCHours()).slice(-2) + ':00';
+    return step >= 24 ? days[d.getUTCDay()] + ' ' + d.getUTCDate() : step >= 12 || hours > 20 ? days[d.getUTCDay()] + ' ' + hm : hm;
+  };
+  var axis = '', H = 3600000, first = Math.ceil((t0 - 4 * H) / (step * H)) * step * H + 4 * H;
+  for (var t = first; t < t1; t += step * H) if (pct(t) > (narrow ? 20 : 12) && pct(t) < 92) axis += '<i style="left:' + pct(t).toFixed(2) + '%">' + lab(t) + '</i>';
+  var nights = '', day = Math.floor((t0 - 4 * H) / (24 * H)) * 24 * H + 4 * H;
+  for (var n = day - 24 * H; n < t1; n += 24 * H) {
+    var a = n + 23 * H, b = n + 31 * H;
+    if (b > t0 && a < t1) nights += '<s style="left:' + pct(a).toFixed(2) + '%;width:' + (pct(b) - pct(a)).toFixed(2) + '%"></s>';
+  }
+  var nowLine = now > t0 && now < t1 ? '<span class="gnow" style="left:' + pct(now).toFixed(2) + '%"></span>' : '';
+  var html = '<div class="gantt"><div class="grow"><span></span><div class="gbar gaxis"><i style="left:0">' + lab(t0).replace(':00', ':' + ('0' + new Date(t0).getUTCMinutes()).slice(-2)) + '</i>' + axis + '</div><span></span></div>';
+  pl.printers.forEach(function (p) {
+    var blocks = '';
+    pl.schedule.forEach(function (x) {
+      if (x.printer !== p.name) return;
+      var s0 = Date.parse(x.start), e0 = Date.parse(x.end), w = pct(e0) - pct(s0);
+      blocks += '<u class="' + (e0 <= now ? 'done' : s0 <= now ? 'run' : '') + '" style="left:' + pct(s0).toFixed(2) + '%;width:' + w.toFixed(2) + '%" title="Plate ' + x.n + ': ' + x.pieces + ' pieces, ' + ptime(x.start) + ' to ' + ptime(x.end) + '">' + (w > 5 ? x.pieces : '') + '</u>';
+    });
+    html += '<div class="grow"><b>' + esc(p.name) + '<small>' + p.plates + (p.plates === 1 ? ' plate' : ' plates') + ', ' + p.pieces + ' pcs</small></b><div class="gbar">' + nights + blocks + nowLine + '</div>' +
+      '<span>' + ptime(p.done).replace(/ \d+ \w+ /, ' ') + '</span></div>';
+  });
+  return html + '</div><p class="glegend"><span><i></i>One plate, with its pieces</span>' + (nights ? '<span><i class="n"></i>Night, beds wait</span>' : '') + (nowLine ? '<span>White line: now</span>' : '') + '</p>';
 }
 function runPlan(id, clear) {
   var body;
