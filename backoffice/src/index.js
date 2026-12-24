@@ -8,6 +8,7 @@ import { sendMail, quoteEmail, isConfigured as gmailReady, gmailConfig, exchange
 import { getSetting, setSetting } from './settings.js';
 import { ASSISTANT, assistantKeyOk, slicerTokenOk } from './assistant.js';
 import { buildBrief, maybeSendBrief, localParts } from './brief.js';
+import { readInputs, planPrint, dueVerdict, summary as planSummary, listPrinters, stockCheck } from './planner.js';
 import { buildWeekly, maybeSendWeekly } from './weekly.js';
 import { pushJob, cancelJob, pullDone } from './stocklink.js';
 import * as qbo from './qbo.js';
@@ -89,6 +90,8 @@ export async function ensureDueColumn(env) {
     ['qbo_invoice_no', 'ALTER TABLE orders ADD COLUMN qbo_invoice_no TEXT'],
     ['qbo_invoice_total', 'ALTER TABLE orders ADD COLUMN qbo_invoice_total REAL'],
     ['qbo_paid', 'ALTER TABLE orders ADD COLUMN qbo_paid REAL'],
+    // The print planner's inputs for this order (JSON), see planner.js.
+    ['print_plan', 'ALTER TABLE orders ADD COLUMN print_plan TEXT'],
   ]) {
     if (cols.some((c) => c.name === name)) continue;
     try {
@@ -1309,6 +1312,53 @@ export async function adminRoutes(request, env, url, email) {
     if (res.state === 'noprice') return bad('This order has no price yet. Set the agreed price first.');
     if (res.state === 'none') return bad('Mark the order paid or half paid first.');
     return json({ ok: true, books: res });
+  }
+
+  // The print planner. GET draws the saved plan again from "now" (or from its
+  // own start time); POST works a plan out and, unless it is only a preview,
+  // keeps it on the order.
+  const planMatch = p.match(/^\/orders\/(\d+)\/plan$/);
+  if (planMatch && (method === 'GET' || method === 'POST')) {
+    const id = Number(planMatch[1]);
+    const order = await env.DB.prepare('SELECT id, ref, quantity, due_date, print_plan FROM orders WHERE id = ?').bind(id).first();
+    if (!order) return bad('No such order', 404);
+    const printers = await listPrinters(env);
+    await ensureWeighColumns(env);
+    const weighed = (await env.DB.prepare("SELECT SUM(grams) g FROM order_files WHERE order_id = ? AND weigh_status = 'done'").bind(id).first())?.g || null;
+    let saved = null;
+    try { saved = order.print_plan ? JSON.parse(order.print_plan) : null; } catch { saved = null; }
+    const orderQty = parseInt(String(order.quantity || '').replace(/[^\d]/g, ''), 10) || null;
+    const answer = async (inputs) => {
+      const plan = inputs ? planPrint(inputs) : null;
+      return json({
+        printers, inputs, plan, weighed: weighed ? Math.round(weighed * 100) / 100 : null, qty: orderQty, due: order.due_date || null,
+        verdict: plan ? dueVerdict(plan, order.due_date) : null,
+        stock: await stockCheck(env, id, (inputs && inputs.qty) || orderQty || 1),
+      });
+    };
+    if (method === 'GET') {
+      // A printer renamed or sold since the plan was saved drops out quietly.
+      if (saved) {
+        saved.printers = (saved.printers || []).filter((n) => printers.some((x) => x.name === n));
+        if (!saved.printers.length) saved.printers = printers.map((x) => x.name);
+      }
+      return answer(saved);
+    }
+    const body = await request.json().catch(() => ({}));
+    if (body.clear) {
+      await env.DB.prepare('UPDATE orders SET print_plan = NULL WHERE id = ?').bind(id).run();
+      return answer(null);
+    }
+    const inputs = readInputs(body, order, printers);
+    if (inputs.error) return bad(inputs.error);
+    // "Now" is pinned the moment the plan is made, so it reads the same tomorrow.
+    if (!inputs.start) inputs.start = new Date().toISOString();
+    if (!body.preview) {
+      await env.DB.prepare('UPDATE orders SET print_plan = ? WHERE id = ?').bind(JSON.stringify(inputs), id).run();
+      await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
+        .bind(id, 'note', planSummary(planPrint(inputs))).run();
+    }
+    return answer(inputs);
   }
 
   const orderMatch = p.match(/^\/orders\/(\d+)$/);
