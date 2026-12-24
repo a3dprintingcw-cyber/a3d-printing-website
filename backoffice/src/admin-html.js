@@ -1080,6 +1080,88 @@ function clearOldQuotes(ids) {
     .then(orders).catch(showError);
 }
 
+// -------------------------------------------------------------- invoice
+// The invoice lives on the order: make it here, open it, send it on.
+function invoiceNo(o, d) {
+  var q = (d.quotes || []).filter(function (x) { return x.qbo_invoice_no; })[0];
+  return (q && q.qbo_invoice_no) || o.qbo_invoice_no || '';
+}
+function invRow(desc, qty, price) {
+  return '<div class="invrow" style="display:flex;gap:6px;margin-bottom:6px">' +
+    '<input class="iv-d" placeholder="What" value="' + esc(desc || '') + '" style="flex:3;min-width:0">' +
+    '<input class="iv-q" inputmode="decimal" placeholder="Qty" value="' + esc(qty || 1) + '" style="flex:1;min-width:0" oninput="invTotal()">' +
+    '<input class="iv-p" inputmode="decimal" placeholder="Each" value="' + esc(price || '') + '" style="flex:1.3;min-width:0" oninput="invTotal()"></div>';
+}
+function invoiceCard(o, d) {
+  var no = invoiceNo(o, d), h = '<div class="card" id="invcard" style="margin-top:16px">';
+  if (no) {
+    invoiceFetch(o.id);
+    return h + '<h2 style="margin-top:0">Invoice ' + esc(no) + '</h2><p class="muted" style="margin-top:0">In QuickBooks. Send it straight from here.</p><div class="bar">' +
+      '<button class="primary" onclick="invoiceSend(' + o.id + ',\'' + esc(no) + '\')">Send to client</button>' +
+      '<a class="linkish" href="/api/admin/orders/' + o.id + '/invoice.pdf" target="_blank" rel="noopener">Open PDF</a></div></div>';
+  }
+  var q = (d.quotes || [])[0];
+  if (q) {
+    return h + '<h2 style="margin-top:0">Invoice</h2><p class="muted" style="margin-top:0">No invoice yet. It is made from the latest quote, ' + money(q.total_cents) + '.</p>' +
+      '<div class="bar"><button class="primary" onclick="invoiceFromQuote(' + o.id + ',' + q.id + ', this)">Make invoice</button></div></div>';
+  }
+  var qty = /^[0-9]+$/.test(String(o.quantity || '')) ? Number(o.quantity) : 1, each = '';
+  if (o.price_cents) each = (Math.round(o.price_cents / 1.06 / qty) / 100).toFixed(2);
+  setTimeout(invTotal, 0);
+  return h + '<h2 style="margin-top:0">Invoice</h2><p class="muted" style="margin-top:0">No invoice yet. Check the lines, then make it.</p>' +
+    '<div id="invrows">' + invRow(whatOf(o), qty, each) + '</div>' +
+    '<div class="bar"><button class="ghost" onclick="document.getElementById(\'invrows\').insertAdjacentHTML(\'beforeend\', invRow(\'\', 1, \'\'))">+ Line</button>' +
+    '<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="invtax" checked onchange="invTotal()"> Add 6% OB</label>' +
+    '<b id="invtotal"></b></div>' +
+    '<div class="bar"><button class="primary" onclick="invoiceMake(' + o.id + ', this)">Make invoice</button></div></div>';
+}
+function invLines() {
+  return [].map.call(document.querySelectorAll('#invrows .invrow'), function (r) {
+    return { description: r.querySelector('.iv-d').value.trim(), qty: Number(String(r.querySelector('.iv-q').value).replace(',', '.')),
+      unit_cents: Math.round(Number(String(r.querySelector('.iv-p').value).replace(',', '.')) * 100) };
+  }).filter(function (l) { return l.description || l.unit_cents; });
+}
+function invTotal() {
+  var el = document.getElementById('invtotal'); if (!el) return;
+  var sub = 0; invLines().forEach(function (l) { sub += Math.round((l.qty || 0) * (l.unit_cents || 0)); });
+  var tax = document.getElementById('invtax').checked ? Math.round(sub * 6 / 100) : 0;
+  el.textContent = sub ? 'Total ' + money(sub + tax) : '';
+}
+function invoiceMake(id, btn) {
+  var lines = invLines();
+  if (!lines.length || lines.some(function (l) { return !l.description || !(l.qty > 0) || !(l.unit_cents >= 0) || isNaN(l.unit_cents); })) return showError(new Error('Fill in what, how many and the price for every line.'));
+  btn.disabled = true; btn.textContent = 'Making it...';
+  api('/orders/' + id + '/quote', { method: 'POST', body: JSON.stringify({ lines: lines, tax: document.getElementById('invtax').checked, withPaymentLink: false, keepStatus: true }) })
+    .then(function (r) { return api('/quotes/' + r.quote.id + '/invoice', { method: 'POST' }); })
+    .then(function () { orderDetail(id); })
+    .catch(function (e) { btn.disabled = false; btn.textContent = 'Make invoice'; showError(e); });
+}
+function invoiceFromQuote(id, quoteId, btn) {
+  btn.disabled = true; btn.textContent = 'Making it...';
+  api('/quotes/' + quoteId + '/invoice', { method: 'POST' }).then(function () { orderDetail(id); })
+    .catch(function (e) { btn.disabled = false; btn.textContent = 'Make invoice'; showError(e); });
+}
+// The PDF is fetched as soon as the order opens, so the share sheet can come
+// up the moment he taps: phones only allow sharing right after a tap.
+var _invPdf = {};
+function invoiceFetch(id) {
+  _invPdf[id] = fetch('/api/admin/orders/' + id + '/invoice.pdf').then(function (r) {
+    if (!r.ok) throw new Error('Could not get the invoice PDF from QuickBooks.');
+    var m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '');
+    return r.blob().then(function (b) { return new File([b], m ? m[1] : 'Invoice.pdf', { type: 'application/pdf' }); });
+  });
+  _invPdf[id].catch(function () {});
+  return _invPdf[id];
+}
+function invoiceSend(id, no) {
+  (_invPdf[id] || invoiceFetch(id)).then(function (file) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: 'Invoice ' + no, text: 'Invoice ' + no + ' from A3D Printing' }).catch(function (e) { if (e && e.name !== 'AbortError') throw e; });
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  }).catch(showError);
+}
+
 // ---------------------------------------------------------------- board
 var BOARD = [['new', 'New'], ['approved', 'Accepted'], ['printing', 'In progress'], ['ready', 'Ready for pickup'], ['delivered', 'To collect']];
 // The colour of a stage is the same everywhere: the board, the lists, the flow.
@@ -1095,7 +1177,13 @@ function boardCard(o) {
     '<div class="bc-meta">' + (v ? '<span class="bc-amt">' + money(v) + '</span>' : '<span class="bc-amt none">No price</span>') + (v ? payPill(o) : '') +
     (showDue ? '<span class="bc-due ' + d.cls + '">' + esc(d.text) + '</span>' : '') + '</div>' +
     '<div class="bc-act">' + (n ? '<button class="go" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + ' &rarr;</button>' : '') +
-    (o.status === 'delivered' ? '<button class="go" onclick="event.stopPropagation();todoSet(' + o.id + ',{payment:\'full\'})">Mark paid &#10003;</button>' : '') + waBtn(o) + '</div></div></div>';
+    (leftOf(o) ? '<button class="go pay" onclick="event.stopPropagation();boardPay(' + o.id + ',\'' + esc(o.ref) + '\',' + v + ')">Paid &#10003;</button>' : '') + waBtn(o) + '</div></div></div>';
+}
+// Paid straight from the board. It asks first: one tap here writes the
+// invoice and the payment into QuickBooks.
+function boardPay(id, ref, cents) {
+  if (!confirm('Mark ' + ref + ' paid in full, ' + money(cents) + '?')) return;
+  todoSet(id, { payment: 'full' });
 }
 // The stages as one line, left to right: a node per stage with its count and
 // money, joined by a moving rail. The board hangs its jobs under each node;
@@ -1142,6 +1230,13 @@ function board() {
         (c.items.length ? c.items.map(boardCard).join('') : '<div class="leaf"><div class="bempty">Drop a job here</div></div>') + '</div></div>';
     });
     view.innerHTML = html + '</div>';
+    // Stay on the branch he was looking at. Redrawing used to throw the
+    // phone back to New after every button.
+    var el = view.querySelector('.board');
+    if (el) {
+      if (window._boardX) { el.style.scrollSnapType = 'none'; el.scrollLeft = window._boardX; el.style.scrollSnapType = ''; }
+      el.addEventListener('scroll', function () { window._boardX = el.scrollLeft; }, { passive: true });
+    }
   }).catch(showError);
 }
 
@@ -1499,6 +1594,8 @@ function orderDetail(id) {
 
     if (o.mode !== 'dev') html += '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Print plan</h2><div id="planbody"><p class="muted">Loading&hellip;</p></div></div>';
 
+    html += invoiceCard(o, d);
+
     html += '<h2>Quotes</h2>';
     if (d.quotes.length) {
       d.quotes.forEach(function (qt) {
@@ -1539,7 +1636,7 @@ function orderDetail(id) {
         html += '</div>';
         if (qt.qbo_estimate_no || qt.qbo_invoice_no) {
           html += '<div class="muted">QuickBooks: quotation ' + esc(qt.qbo_estimate_no || '-') +
-            (qt.qbo_invoice_no ? ', invoice ' + esc(qt.qbo_invoice_no) + ' (paid)' : '') + '</div>';
+            (qt.qbo_invoice_no ? ', invoice ' + esc(qt.qbo_invoice_no) + (qt.qbo_invoice_paid ? ' (paid)' : ' (not paid yet)') : '') + '</div>';
         }
         if (qt.qbo_error) {
           html += '<div class="muted" style="color:var(--warn)">QuickBooks did not accept this one: ' +

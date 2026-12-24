@@ -1720,13 +1720,40 @@ export async function adminRoutes(request, env, url, email) {
 
     await env.DB.prepare('INSERT INTO order_events (order_id, kind, detail) VALUES (?, ?, ?)')
       .bind(orderId, 'note', `Quote drafted, total ${(total / 100).toFixed(2)} ${env.CURRENCY}`).run();
-    await env.DB.prepare("UPDATE orders SET status = 'quoted', updated_at = datetime('now') WHERE id = ?")
-      .bind(orderId).run();
+    // An invoice made for a job already on the board must not send it back
+    // to the quotes list, so that caller asks to keep the status.
+    if (!body.keepStatus) {
+      await env.DB.prepare("UPDATE orders SET status = 'quoted', updated_at = datetime('now') WHERE id = ?")
+        .bind(orderId).run();
+    }
 
     return json({ ok: true, quote, payment });
   }
 
   // --- invoice on request, and the PDFs to hand back to Adrian -------------
+  // The order's own invoice, whichever way it was made: from a quote, or for
+  // the agreed price when it was marked paid. This is what Adrian sends on.
+  const orderInvMatch = p.match(/^\/orders\/(\d+)\/invoice\.pdf$/);
+  if (orderInvMatch && method === 'GET') {
+    const order = await env.DB.prepare(
+      `SELECT o.ref, o.qbo_invoice_id, o.qbo_invoice_no, c.name customer_name, c.company customer_company
+       FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?`,
+    ).bind(Number(orderInvMatch[1])).first();
+    if (!order) return bad('No such order', 404);
+    const q = await env.DB.prepare('SELECT qbo_invoice_id, qbo_invoice_no FROM quotes WHERE order_id = ? AND qbo_invoice_id IS NOT NULL ORDER BY id DESC LIMIT 1')
+      .bind(Number(orderInvMatch[1])).first();
+    const id = (q && q.qbo_invoice_id) || order.qbo_invoice_id;
+    const no = (q && q.qbo_invoice_no) || order.qbo_invoice_no || '';
+    if (!id) return bad('This order has no invoice yet.', 404);
+    try {
+      const pdf = await qbo.invoicePdf(env, await qbo.qboConfig(env), id);
+      const who = String(order.customer_company || order.customer_name || order.ref).replace(/[^\w .-]/g, '').trim();
+      return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'x-doc-number': String(no),
+        'content-disposition': 'inline; filename="Invoice ' + no + ' ' + who + '.pdf"', 'cache-control': 'no-store' } });
+    } catch (e) {
+      return bad(e.message, 502);
+    }
+  }
   const invMatch = p.match(/^\/quotes\/(\d+)\/invoice$/);
   if (invMatch && method === 'POST') {
     try {

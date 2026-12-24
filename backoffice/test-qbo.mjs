@@ -171,6 +171,30 @@ await t('a sale without OB, when QuickBooks has only the OB code, goes in as out
   assert(inv.GlobalTaxCalculation === 'NotApplicable' && !inv.Line[0].SalesItemLineDetail.TaxCodeRef, JSON.stringify(inv));
 });
 
+await t('an invoice made on a job already on the board keeps it on the board, and the order hands back its PDF', async () => {
+  const o = await (await post('/orders', { name: 'Kolorido' })).json();
+  await post('/orders/' + o.id, { status: 'printing' });
+  const none = await A('/orders/' + o.id + '/invoice.pdf');
+  assert(none.status === 404, 'expected 404 before an invoice exists, got ' + none.status);
+  const q = await (await post('/orders/' + o.id + '/quote', { lines: [{ description: 'Chalk box', qty: 16, unit_cents: 2000 }], withPaymentLink: false, keepStatus: true })).json();
+  assert(q.ok && q.quote.total_cents === 33920, JSON.stringify(q).slice(0, 200));
+  const inv = await post('/quotes/' + q.quote.id + '/invoice');
+  assert(inv.status === 200, await inv.text());
+  const d = await (await A('/orders/' + o.id)).json();
+  assert(d.order.status === 'printing', 'status became ' + d.order.status);
+  const pdf = await A('/orders/' + o.id + '/invoice.pdf');
+  const bytes = new Uint8Array(await pdf.arrayBuffer());
+  assert(pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf' && bytes[0] === 37, 'pdf ' + pdf.status);
+  assert(/Invoice 2001 Kolorido\.pdf/.test(pdf.headers.get('content-disposition')), pdf.headers.get('content-disposition'));
+});
+
+await t('a quote built the normal way still moves the order to quoted', async () => {
+  const o = await (await post('/orders', { name: 'Quote Only' })).json();
+  await post('/orders/' + o.id + '/quote', { lines: [{ description: 'Coaster', qty: 1, unit_cents: 1000 }], withPaymentLink: false });
+  const d = await (await A('/orders/' + o.id)).json();
+  assert(d.order.status === 'quoted', 'status is ' + d.order.status);
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 await mf.dispose();
 process.exit(fail ? 1 : 0);
