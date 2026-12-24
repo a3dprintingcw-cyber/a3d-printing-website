@@ -128,6 +128,8 @@ await t('the time calculator: no order, nothing saved, 500 keychains at 15 a pla
   assert(d.plan.elapsedMinutes === 8 * 250 + 240, 'on the clock ' + d.plan.elapsedMinutes);
   const one = await (await A('/plan', { qty: 500, per_plate: 15, plate_minutes: 240, nights: true, printers: ['Ben'], start: '2026-12-24T12:00:00Z' })).json();
   assert(one.plan.elapsedMinutes > 33 * 250 && one.plan.printers.length === 1, 'one printer ' + one.plan.elapsedMinutes);
+  const ten = await (await A('/plan', { qty: 500, per_plate: 15, plate_minutes: 240, nights: true, extra_printers: 6, start: '2026-12-24T12:00:00Z' })).json();
+  assert(ten.plan.printers.length === 10 && ten.plan.printers[9].name === 'Extra 6' && ten.plan.elapsedMinutes < d.plan.elapsedMinutes, 'ten printers ' + ten.plan.elapsedMinutes);
   assert((await db.prepare("SELECT COUNT(*) n FROM order_events WHERE detail LIKE 'Print plan:%'").first()).n === 1, 'the calculator writes no history');
 });
 

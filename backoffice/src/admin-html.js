@@ -413,7 +413,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .tstep.now { color:var(--ink); } .tstep.now i { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 4px var(--blue-light), 0 0 18px var(--blue); }
   .tnext { align-items:center; } .tnext .big { padding:12px 20px; font-size:15px; } .tnext .tlost { margin-left:auto; color:var(--ink-soft); }
   .tdone { color:var(--ok); font-weight:700; }
-  .pform { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap:10px 12px; margin-bottom:12px; }
+  .pform { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap:10px 12px; margin-bottom:12px; }
   .pform label { display:block; font-size:12px; color:var(--ink-soft); margin-bottom:4px; }
   .pform input { width:100%; min-width:0; }
   .pform { align-items:end; }
@@ -1394,7 +1394,7 @@ function orderDetail(id) {
 // Quantity, pieces per plate and time per plate in; which printer gets which
 // plate, when to swap beds and when it is all done out. The maths lives on
 // the server (planner.js) so chat and this page always agree.
-var planSel = null;
+var planSel = null, planExtra = 0, planList = [];
 function ptime(iso) {
   var d = new Date(Date.parse(iso) - 4 * 3600000);
   var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1414,20 +1414,42 @@ function calcPage() {
   loadPlan(0);
 }
 function loadPlan(id) {
-  api(planPath(id)).then(function (d) { planSel = null; drawPlan(id, d); }).catch(function (e) {
+  api(planPath(id)).then(function (d) { planSel = null; planExtra = 0; drawPlan(id, d); }).catch(function (e) {
     var box = document.getElementById('planbody');
     if (box) box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>';
   });
+}
+function planCountNow() {
+  var n = 0;
+  for (var k in planSel) if (planSel[k]) n++;
+  return n;
+}
+function planCountShow() {
+  var el = document.getElementById('pcount'), note = document.getElementById('pextra');
+  if (el) el.value = planCountNow() + planExtra;
+  if (note) note.textContent = planExtra ? '+ ' + planExtra + (planExtra === 1 ? ' printer' : ' printers') + ' you do not have yet' : '';
+}
+// Typing a number picks that many printers: the ones with an AMS first. On the
+// calculator the number may go past what he owns, to see what more would do.
+function planCount(el, max) {
+  var n = Math.max(1, Math.min(max, Math.round(Number(el.value)) || 1));
+  var order = planList.filter(function (p) { return p.ams; }).concat(planList.filter(function (p) { return !p.ams; }));
+  order.forEach(function (p, i) { planSel[p.name] = i < n; });
+  planExtra = Math.max(0, n - order.length);
+  document.querySelectorAll('.pchips button').forEach(function (b) { b.className = planSel[b.getAttribute('data-n')] ? 'primary' : ''; });
+  planCountShow();
 }
 function planToggle(btn) {
   var on = btn.className !== 'primary';
   btn.className = on ? 'primary' : '';
   planSel[btn.getAttribute('data-n')] = on;
+  planCountShow();
 }
 function drawPlan(id, d) {
   var box = document.getElementById('planbody');
   if (!box || (id ? !current || !current.order || current.order.id !== id : location.hash.indexOf('#/calc') !== 0)) return;
   var inp = d.inputs || {}, pl = d.plan;
+  planList = d.printers;
   if (!planSel) {
     planSel = {};
     d.printers.forEach(function (p) { planSel[p.name] = inp.printers ? inp.printers.indexOf(p.name) !== -1 : true; });
@@ -1439,12 +1461,14 @@ function drawPlan(id, d) {
     '<div><label>Fit on one plate</label><input id="pper" type="number" min="1" value="' + esc(inp.perPlate || '') + '" placeholder="e.g. 17"></div>' +
     '<div><label>Time for one plate</label><div class="ptime"><input id="ph" type="number" min="0" value="' + (mins ? Math.floor(mins / 60) : '') + '" placeholder="1"><span>h</span>' +
     '<input id="pm" type="number" min="0" max="59" value="' + (mins ? mins % 60 : '') + '" placeholder="35"><span>min</span></div></div>' +
-    '<div><label>Grams per piece</label><input id="pg" type="number" min="0" step="0.1" placeholder="optional" value="' + esc(grams) + '"></div></div>' +
+    '<div><label>Grams per piece</label><input id="pg" type="number" min="0" step="0.1" placeholder="optional" value="' + esc(grams) + '"></div>' +
+    '<div><label>How many printers</label><input id="pcount" type="number" min="1" max="' + (id ? d.printers.length : 50) + '" value="' + (planCountNow() + planExtra) + '" onchange="planCount(this, ' + (id ? d.printers.length : 50) + ')"></div></div>' +
     '<div class="pchips">';
   d.printers.forEach(function (p) {
     html += '<button type="button" data-n="' + esc(p.name) + '" class="' + (planSel[p.name] ? 'primary' : '') + '" onclick="planToggle(this)">' +
       esc(p.name) + (p.ams ? '' : ' <small>no AMS</small>') + '</button>';
   });
+  html += '<span class="muted" id="pextra" style="align-self:center">' + (planExtra ? '+ ' + planExtra + (planExtra === 1 ? ' printer' : ' printers') + ' you do not have yet' : '') + '</span>';
   html += '</div><div class="bar"><label class="muted" style="cursor:pointer"><input type="checkbox" id="pnight"' + (inp.nights ? ' checked' : '') + '> I swap plates through the night too</label></div>' +
     '<div class="bar" style="margin-bottom:0"><button class="primary" onclick="runPlan(' + id + ', false)">' + (!id ? 'Calculate' : pl ? 'Plan again from now' : 'Plan it') + '</button>' +
     (pl ? (id ? '<button onclick="runPlan(' + id + ', true)">Clear plan</button>' : '') : '<span class="muted">Slice one full plate in Bambu Studio to get the time.</span>') + '</div>';
@@ -1492,7 +1516,7 @@ function runPlan(id, clear) {
     body = {
       qty: document.getElementById('pqty').value, per_plate: document.getElementById('pper').value,
       plate_minutes: (Number(document.getElementById('ph').value) || 0) * 60 + (Number(document.getElementById('pm').value) || 0),
-      grams_each: document.getElementById('pg').value, nights: document.getElementById('pnight').checked, printers: names
+      grams_each: document.getElementById('pg').value, nights: document.getElementById('pnight').checked, printers: names, extra_printers: id ? 0 : planExtra
     };
   }
   api(planPath(id), { method: 'POST', body: JSON.stringify(body) })

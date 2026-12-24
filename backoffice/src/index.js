@@ -1319,8 +1319,12 @@ export async function adminRoutes(request, env, url, email) {
   if (p === '/plan' && (method === 'GET' || method === 'POST')) {
     const printers = await listPrinters(env);
     if (method === 'GET') return json({ printers, inputs: null, plan: null });
-    const inputs = readInputs(await request.json().catch(() => ({})), {}, printers);
+    const body = await request.json().catch(() => ({}));
+    const inputs = readInputs(body, {}, printers);
     if (inputs.error) return bad(inputs.error);
+    // "What if I had ten?": printers he does not own yet, on top of the ones picked.
+    const extra = Math.max(0, Math.min(50, Math.round(Number(body.extra_printers)) || 0));
+    for (let i = 1; i <= extra; i++) inputs.printers.push('Extra ' + i);
     return json({ printers, inputs, plan: planPrint(inputs) });
   }
 
