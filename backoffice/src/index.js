@@ -1314,6 +1314,16 @@ export async function adminRoutes(request, env, url, email) {
     return json({ ok: true, books: res });
   }
 
+  // The time calculator: the same planner with no order behind it, for "can I
+  // have 500 by Friday?" before there is an order. Nothing is saved.
+  if (p === '/plan' && (method === 'GET' || method === 'POST')) {
+    const printers = await listPrinters(env);
+    if (method === 'GET') return json({ printers, inputs: null, plan: null });
+    const inputs = readInputs(await request.json().catch(() => ({})), {}, printers);
+    if (inputs.error) return bad(inputs.error);
+    return json({ printers, inputs, plan: planPrint(inputs) });
+  }
+
   // The print planner. GET draws the saved plan again from "now" (or from its
   // own start time); POST works a plan out and, unless it is only a preview,
   // keeps it on the order.

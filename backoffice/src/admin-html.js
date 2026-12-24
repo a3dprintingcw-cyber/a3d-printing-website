@@ -421,7 +421,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .pchips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
   .pchips button { padding:6px 12px; font-size:13px; } .pchips button small { opacity:.7; font-weight:400; }
   .pdone { margin:14px 0 4px; padding:14px 16px; border-radius:12px; background:#3d7bff12; border:1px solid #3d7bff44; }
-  .pdone b { font-size:21px; display:block; } .pdone.late { background:#ff4d6a14; border-color:#ff4d6a66; } .pdone.late em { color:var(--bad); }
+  .pdone b { font-size:26px; display:block; } .pdone .pwhen { display:block; font-size:14px; margin:2px 0 6px; } .pdone.late { background:#ff4d6a14; border-color:#ff4d6a66; } .pdone.late em { color:var(--bad); }
   .pdone.tight em { color:var(--warn); } .pdone.ok em { color:var(--ok); } .pdone em { font-style:normal; font-weight:700; font-size:13px; }
   .psteps { list-style:none; margin:10px 0; padding:0; font-size:14px; }
   .psteps li { display:flex; gap:12px; padding:7px 0; border-bottom:1px solid var(--border); } .psteps li:last-child { border-bottom:0; }
@@ -448,6 +448,7 @@ export const ADMIN_HTML = String.raw`<!doctype html>
       <a href="#/customers" data-route="customers">Customers</a>
       <a href="#/prices" data-route="prices">Prices</a>
       <a href="#/settings" data-route="settings">Settings</a>
+      <a href="#/calc" data-route="calc">Time calculator</a>
       <a href="#/money" data-route="money">Money</a>
     </nav>
     <div class="who" id="who"></div>
@@ -1008,7 +1009,7 @@ function findRender(q) {
     { kind: 'Do', title: 'New 3D print order', run: function () { newOrder('print'); } },
     { kind: 'Do', title: 'New web or app order', run: function () { newOrder('dev'); } },
     { kind: 'Go', title: 'To-do', hash: '#/todo' }, { kind: 'Go', title: 'Board', hash: '#/board' },
-    { kind: 'Go', title: 'Orders', hash: '#/orders' }, { kind: 'Go', title: 'Money', hash: '#/money' },
+    { kind: 'Go', title: 'Orders', hash: '#/orders' }, { kind: 'Go', title: 'Money', hash: '#/money' }, { kind: 'Go', title: 'Time calculator', hash: '#/calc' },
     { kind: 'Go', title: 'Customers', hash: '#/customers' }, { kind: 'Go', title: 'Settings', hash: '#/settings' },
   ];
   var low = q.toLowerCase();
@@ -1400,8 +1401,20 @@ function ptime(iso) {
   var hm = ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2);
   return days[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + hm;
 }
+function planPath(id) { return id ? '/orders/' + id + '/plan' : '/plan'; }
+function pdur(mins) {
+  var d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  if (d) return d + (d === 1 ? ' day ' : ' days ') + h + ' h';
+  return h ? h + ' h ' + (m ? m + ' min' : '') : m + ' min';
+}
+function calcPage() {
+  current = null;
+  view.innerHTML = '<div class="head"><div><h1>Time calculator</h1><p class="sub">How long will it take? Type the pieces, how many fit on one plate and the time for one plate. Nothing is saved here.</p></div></div>' +
+    '<div class="card" style="max-width:760px"><div id="planbody"><p class="muted">Loading&hellip;</p></div></div>';
+  loadPlan(0);
+}
 function loadPlan(id) {
-  api('/orders/' + id + '/plan').then(function (d) { planSel = null; drawPlan(id, d); }).catch(function (e) {
+  api(planPath(id)).then(function (d) { planSel = null; drawPlan(id, d); }).catch(function (e) {
     var box = document.getElementById('planbody');
     if (box) box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>';
   });
@@ -1413,7 +1426,7 @@ function planToggle(btn) {
 }
 function drawPlan(id, d) {
   var box = document.getElementById('planbody');
-  if (!box || !current || current.order.id !== id) return;
+  if (!box || (id ? !current || !current.order || current.order.id !== id : location.hash.indexOf('#/calc') !== 0)) return;
   var inp = d.inputs || {}, pl = d.plan;
   if (!planSel) {
     planSel = {};
@@ -1433,13 +1446,14 @@ function drawPlan(id, d) {
       esc(p.name) + (p.ams ? '' : ' <small>no AMS</small>') + '</button>';
   });
   html += '</div><div class="bar"><label class="muted" style="cursor:pointer"><input type="checkbox" id="pnight"' + (inp.nights ? ' checked' : '') + '> I swap plates through the night too</label></div>' +
-    '<div class="bar" style="margin-bottom:0"><button class="primary" onclick="runPlan(' + id + ', false)">' + (pl ? 'Plan again from now' : 'Plan it') + '</button>' +
-    (pl ? '<button onclick="runPlan(' + id + ', true)">Clear plan</button>' : '<span class="muted">Slice one full plate in Bambu Studio to get the time.</span>') + '</div>';
+    '<div class="bar" style="margin-bottom:0"><button class="primary" onclick="runPlan(' + id + ', false)">' + (!id ? 'Calculate' : pl ? 'Plan again from now' : 'Plan it') + '</button>' +
+    (pl ? (id ? '<button onclick="runPlan(' + id + ', true)">Clear plan</button>' : '') : '<span class="muted">Slice one full plate in Bambu Studio to get the time.</span>') + '</div>';
   if (pl) {
     var v = d.verdict || { state: 'nodate', text: '' };
-    html += '<div class="pdone ' + v.state + '"><span class="muted">All ' + pl.qty + ' pieces done about</span><b>' + ptime(pl.finish) + '</b>' +
-      '<em>' + esc(v.text) + '</em> <span class="muted">' + pl.plates + (pl.plates === 1 ? ' plate' : ' plates') + ' on ' + pl.printers.length +
-      (pl.printers.length === 1 ? ' printer' : ' printers') + ', ' + pl.printerHours + ' printer hours' +
+    html += '<div class="pdone ' + v.state + '"><span class="muted">All ' + pl.qty + ' pieces done in about</span><b>' + pdur(pl.elapsedMinutes) + '</b>' +
+      '<span class="pwhen">Ready ' + ptime(pl.finish) + ', if you start ' + ptime(pl.start) + '</span>' +
+      (id ? '<em>' + esc(v.text) + '</em> ' : '') + '<span class="muted">' + pl.plates + (pl.plates === 1 ? ' plate' : ' plates') + ' on ' + pl.printers.length +
+      (pl.printers.length === 1 ? ' printer' : ' printers') + ', ' + pl.printerHours + ' hours of printing in total' +
       (pl.grams ? ', about ' + pl.grams + ' g of filament' : '') + '</span></div>';
     if (pl.waitsForMorning) html += '<p class="muted">Some plates wait for 07:00, because nobody clears the beds between 23:00 and 07:00. Tick the night box if you will.</p>';
     var s = d.stock || {};
@@ -1481,7 +1495,7 @@ function runPlan(id, clear) {
       grams_each: document.getElementById('pg').value, nights: document.getElementById('pnight').checked, printers: names
     };
   }
-  api('/orders/' + id + '/plan', { method: 'POST', body: JSON.stringify(body) })
+  api(planPath(id), { method: 'POST', body: JSON.stringify(body) })
     .then(function (d) { if (clear) planSel = null; drawPlan(id, d); }).catch(function (e) { alert(e.message); });
 }
 
@@ -2146,6 +2160,7 @@ function route() {
   if (parts[0] === 'todo') return todo();
   if (parts[0] === 'board') return board();
   if (parts[0] === 'money') return moneyPage(parts[1]);
+  if (parts[0] === 'calc') return calcPage();
   if (parts[0] === 'new') return newOrderForm(parts[1]);
   if (parts[0] === 'orders') return orders();
   if (parts[0] === 'order' && parts[1]) return orderDetail(Number(parts[1]));
