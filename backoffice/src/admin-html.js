@@ -503,6 +503,112 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .books { margin:0 0 14px; padding:9px 12px; border-radius:10px; font-size:13px; color:var(--ink-soft); background:#ffffff08; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .books.ok { color:var(--ok); background:#3dffa010; } .books.warn { color:var(--warn); background:#ffc53d12; }
   .books button { padding:5px 10px; font-size:12.5px; }
+
+  /* ================= Fresh look: wide, colour per stage, branches ================= */
+  .s-new { --c:#ffc53d; --n:#2ee6ff; } .s-approved { --c:#2ee6ff; --n:#3d7bff; } .s-printing { --c:#3d7bff; --n:#3dffa0; }
+  .s-ready { --c:#3dffa0; --n:#b78bff; } .s-delivered { --c:#b78bff; --n:#b78bff; } .s-quoted { --c:#b78bff; } .s-paid, .s-closed { --c:#3dffa0; } .s-lost { --c:#ff4d6a; }
+
+  .layout { grid-template-columns:248px 1fr; }
+  main { max-width:1680px; padding:30px 38px 70px; } main.r-board { max-width:none; }
+  .head { margin-bottom:6px; } h1 { font-size:34px; } .sub { font-size:15px; margin-bottom:24px; max-width:900px; }
+  h2 { letter-spacing:-.01em; }
+  ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:#ffffff1a; border-radius:10px; border:2px solid transparent; background-clip:padding-box; } ::-webkit-scrollbar-thumb:hover { background:#3d7bff88; background-clip:padding-box; }
+
+  /* sidebar */
+  .side { padding:26px 16px; border-right:1px solid #ffffff10; background:linear-gradient(180deg, #0b1013ee, #07090aee); }
+  .brand { font-size:15px; margin-bottom:20px; padding:0 8px; }
+  .nav a { display:flex; align-items:center; gap:12px; padding:11px 12px; margin-bottom:2px; border-radius:12px; position:relative; }
+  .nav a svg { flex:0 0 18px; opacity:.75; } .nav a:hover svg, .nav a.on svg { opacity:1; }
+  .nav a.on, .seg a.on { background:linear-gradient(90deg, #3d7bff, #2a5fe0); box-shadow:0 8px 26px -8px #3d7bff, 0 0 0 1px #6fa0ff55 inset; }
+  .nav a.on::before { content:""; position:absolute; left:-16px; top:9px; bottom:9px; width:4px; border-radius:0 4px 4px 0; background:#2ee6ff; box-shadow:0 0 14px #2ee6ff; }
+  .navg { display:block; font-style:normal; font-size:10.5px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:#5d6866; margin:18px 12px 8px; }
+  .navg:first-child { margin-top:4px; }
+  .findbtn { border-radius:12px; }
+
+  /* cards, tiles, pills */
+  .card, .ol { border-radius:18px; } .card { padding:22px 24px; }
+  .ins { gap:16px; margin-bottom:22px; } .kpis { gap:14px; margin-bottom:26px; }
+  .in, .kpi, .tile { border-radius:18px; padding:18px 20px; position:relative; overflow:hidden; transition:transform .15s, border-color .15s; }
+  .in::after, .kpi::after, .tile::after { content:""; position:absolute; left:20px; right:20px; top:0; height:2px; border-radius:2px; background:linear-gradient(90deg, #3d7bff, #2ee6ff00); opacity:.7; }
+  .kpi.bad::after { background:linear-gradient(90deg, #ff4d6a, #ff4d6a00); } .kpi.ok::after { background:linear-gradient(90deg, #3dffa0, #3dffa000); } .kpi.warn::after { background:linear-gradient(90deg, #ffc53d, #ffc53d00); }
+  a.in:hover, a.kpi:hover { transform:translateY(-2px); border-color:#3d7bff66; }
+  .in b { font-size:30px; } .in.big b { font-size:36px; } .kpi b { font-size:30px; } .tile b { font-size:30px; }
+  .st, .py { padding:4px 10px; border-radius:999px; font-weight:800; }
+  .st { color:var(--c, var(--ink-soft)); background:color-mix(in srgb, var(--c, #fff) 12%, transparent) !important; border-color:color-mix(in srgb, var(--c, #fff) 45%, transparent); }
+
+  /* lists: each row wears its stage colour on the left edge */
+  .ol { margin-bottom:22px; border-color:#ffffff12; }
+  .ol-title { padding:14px 20px; font-size:12px; }
+  @media (min-width:901px) {
+    .ol th { padding:11px 14px; } .ol td { padding:16px 14px; font-size:14.5px; border-bottom-color:#ffffff0d; }
+    .ol th:first-child, .ol td:first-child { padding-left:22px; }
+    .ol tr.row td:first-child { box-shadow:inset 3px 0 0 var(--c, transparent); }
+  }
+  .ol tr.row:hover td { background:color-mix(in srgb, var(--c, #3d7bff) 7%, transparent); }
+  .ol .c-ord b { font-size:15.5px; } .ol .c-act button { border-radius:999px; padding:8px 14px; }
+  .seg { border-radius:999px; padding:3px; gap:2px; border-color:#ffffff14; background:#ffffff05; } .seg a { border-right:0; border-radius:999px; padding:8px 16px; white-space:nowrap; } .seg { max-width:100%; overflow-x:auto; scrollbar-width:none; } .seg::-webkit-scrollbar { display:none; }
+  .olbar { margin-bottom:22px; }
+  .ol col.w-amt { width:158px; } .ol col.w-st { width:150px; } .ol .st, .ol .py { padding:3px 9px; }
+
+  /* ---- the flow line: a node per stage, a moving rail to the next ---- */
+  .lhead { position:relative; display:flex; align-items:center; height:60px; }
+  .lnode { position:relative; z-index:1; flex:0 0 60px; width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font:800 22px ui-monospace,Menlo,monospace; color:var(--c);
+    background:radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 30%, #0a0f12), #0a0f12 70%); border:2px solid var(--c);
+    box-shadow:0 0 0 7px color-mix(in srgb, var(--c) 10%, transparent), 0 0 34px color-mix(in srgb, var(--c) 60%, transparent); }
+  .lane.idle .lnode { box-shadow:none; background:#0a0f12; border-color:color-mix(in srgb, var(--c) 45%, transparent); color:color-mix(in srgb, var(--c) 55%, transparent); }
+  .lhead::after { content:""; position:absolute; left:72px; right:-8px; top:29px; height:3px; border-radius:3px; background:linear-gradient(90deg, var(--c), var(--n));
+    -webkit-mask:repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 18px); mask:repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 18px); animation:rail 1.1s linear infinite; opacity:.85; }
+  .lhead::before { content:""; position:absolute; right:-17px; top:23px; border:7px solid transparent; border-left:10px solid var(--n); z-index:1; }
+  .lane:last-child .lhead::after, .lane:last-child .lhead::before { display:none; }
+  @keyframes rail { to { -webkit-mask-position:18px 0; mask-position:18px 0; } }
+  @media (prefers-reduced-motion:reduce) { .lhead::after { animation:none; } }
+  .lname b { display:block; font-size:15px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--c); }
+  .lname em { display:block; font-style:normal; font:600 13.5px ui-monospace,Menlo,monospace; color:var(--ink-soft); margin-top:3px; }
+
+  /* ---- the board: each stage is a branch, each job a leaf on it ---- */
+  .board { grid-template-columns:repeat(5, minmax(212px, 1fr)); gap:28px; padding:14px 10px 30px 6px; }
+  .lane.bcol { background:none; border:0; padding:0; min-height:300px; border-radius:20px; backdrop-filter:none; transition:background .15s, outline-color .15s; outline:2px dashed transparent; outline-offset:10px; }
+  .lane.bcol.over { outline-color:var(--c); background:color-mix(in srgb, var(--c) 8%, transparent); border:0; }
+  .lbody { margin-left:29px; }
+  .lbody > * { position:relative; padding-left:22px; }
+  .lbody > *::before { content:""; position:absolute; left:0; top:0; bottom:0; width:2px; background:var(--c); opacity:.45; }
+  .lbody > .lname { padding-top:14px; padding-bottom:18px; }
+  .leaf { padding-bottom:16px; }
+  .leaf::after { content:""; position:absolute; left:0; top:34px; width:22px; height:2px; background:var(--c); opacity:.45; }
+  .lbody > .leaf:last-child::before { bottom:auto; height:35px; }
+  .bcard { position:relative; margin:0; padding:16px 16px 14px; border-radius:16px; border:1px solid #ffffff14; border-left:3px solid var(--c);
+    background:linear-gradient(160deg, color-mix(in srgb, var(--c) 9%, #11171a), #0d1215 55%); box-shadow:0 14px 34px -22px #000; transition:transform .15s, box-shadow .15s, border-color .15s; }
+  .bcard::before { content:""; position:absolute; left:-8px; top:29px; width:11px; height:11px; border-radius:50%; background:var(--c); box-shadow:0 0 0 3px #07090a, 0 0 12px var(--c); }
+  .bcard:hover { transform:translateY(-3px); border-color:color-mix(in srgb, var(--c) 60%, transparent); box-shadow:0 20px 44px -20px color-mix(in srgb, var(--c) 55%, transparent); }
+  .bc-top { align-items:flex-start; font-size:16px; line-height:1.25; } .bc-top b small { color:var(--c); font-size:.85em; font-weight:800; }
+  .bc-ref { font:700 10.5px ui-monospace,Menlo,monospace; letter-spacing:.12em; color:var(--c); opacity:.85; margin-bottom:7px; text-transform:uppercase; }
+  .bc-cus { font-size:13.5px; margin-top:5px; }
+  .bc-meta { margin-top:12px; gap:8px; } .bc-amt { font-size:16px; } .bc-amt.none { color:var(--ink-soft); font-size:13px; font-weight:600; }
+  .bc-due { margin-left:auto; padding:3px 9px; border-radius:999px; background:#ffffff0a; font-size:12px; } .bc-due.late { background:#ff4d6a1f; } .bc-due.today { background:#ffc53d1f; color:var(--warn); }
+  .bc-act { margin-top:14px; gap:8px; flex-wrap:nowrap; } .bc-act button.go { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:10px 12px; font-size:13.5px; font-weight:800; border-radius:11px; color:var(--n);
+    background:color-mix(in srgb, var(--n) 13%, transparent); border:1px solid color-mix(in srgb, var(--n) 40%, transparent); }
+  .bc-act button.go:hover { background:color-mix(in srgb, var(--n) 24%, transparent); }
+  .bc-act .wabtn { margin-left:0; padding:10px 11px; border-radius:11px; }
+  .bempty { border:1px dashed color-mix(in srgb, var(--c) 35%, transparent); border-radius:14px; padding:20px 14px; text-align:center; color:var(--ink-soft); font-size:13px; }
+
+  /* ---- the same line on the dashboard, as one strip you can tap ---- */
+  .fstrip { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:14px; text-decoration:none; color:inherit; margin:0 0 22px; padding:22px 24px 20px; border-radius:18px;
+    border:1px solid #ffffff14; background:linear-gradient(180deg, #ffffff09, #ffffff03); transition:border-color .15s; }
+  .fstrip:hover { border-color:#3d7bff66; } .fstrip .lane { display:block; } .fstrip .lhead { display:flex; } .fstrip .lname { display:block; margin-top:12px; }
+  .fstrip .lhead::after { right:0; } .fstrip .lhead::before { right:-9px; }
+
+  @media (max-width:900px) {
+    .layout { grid-template-columns:minmax(0, 1fr); }
+    main { padding:16px 14px 60px; } h1 { font-size:25px; }
+    .navg { display:none; } .nav a { padding:8px 13px; margin:0; gap:7px; } .nav a svg { flex-basis:15px; width:15px; height:15px; } .nav a.on::before { display:none; }
+    .side { padding:10px 12px 8px; }
+    .board { grid-template-columns:repeat(5, 84vw); gap:22px; } .lhead::after { right:-4px; } .lhead::before { right:-12px; }
+    .fstrip { grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; padding:16px 12px; }
+    .fstrip .lnode { flex-basis:40px; width:40px; height:40px; font-size:15px; box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 10%, transparent), 0 0 16px color-mix(in srgb, var(--c) 55%, transparent); }
+    .fstrip .lhead { height:40px; } .fstrip .lhead::after { left:46px; top:19px; height:2px; } .fstrip .lhead::before { display:none; }
+    .fstrip .lname b { font-size:9px; letter-spacing:.04em; } .fstrip .lname em { font-size:9.5px; }
+    .ol tr.row { box-shadow:inset 3px 0 0 var(--c, transparent); padding:14px 16px; }
+  }
 </style>
 </head>
 <body>
@@ -511,15 +617,18 @@ export const ADMIN_HTML = String.raw`<!doctype html>
     <div class="brand">A3D <span>back office</span></div>
     <button class="findbtn" onclick="openFind()"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.500 16.500 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Search</span><kbd>/</kbd></button>
     <nav class="nav" id="nav">
-      <a href="#/" data-route="">Dashboard</a>
-      <a href="#/todo" data-route="todo">To-do</a>
-      <a href="#/board" data-route="board">Board</a>
-      <a href="#/orders" data-route="orders">Orders</a>
-      <a href="#/calc" data-route="calc">Time calculator</a>
-      <a href="#/customers" data-route="customers">Customers</a>
-      <a href="#/prices" data-route="prices">Prices</a>
-      <a href="#/money" data-route="money">Money</a>
-      <a href="#/settings" data-route="settings">Settings</a>
+      <i class="navg">Work</i>
+      <a href="#/" data-route=""><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"/></svg><span>Dashboard</span></a>
+      <a href="#/todo" data-route="todo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>To-do</span></a>
+      <a href="#/board" data-route="board"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v9h-4zM16 4h4v13h-4z"/></svg><span>Board</span></a>
+      <a href="#/orders" data-route="orders"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg><span>Orders</span></a>
+      <a href="#/calc" data-route="calc"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span>Time calculator</span></a>
+      <i class="navg">Business</i>
+      <a href="#/customers" data-route="customers"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 19v-1a4 4 0 0 0-3-4"/></svg><span>Customers</span></a>
+      <a href="#/prices" data-route="prices"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="9" r="1"/></svg><span>Prices</span></a>
+      <a href="#/money" data-route="money"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16 8c0-2-2-3-4-3s-4 1-4 3 2 3 4 3 4 1 4 3-2 3-4 3-4-1-4-3"/></svg><span>Money</span></a>
+      <i class="navg">System</i>
+      <a href="#/settings" data-route="settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></a>
     </nav>
     <div class="who" id="who"></div>
   </aside>
@@ -582,6 +691,13 @@ function setNav(route) {
 }
 
 // ------------------------------------------------------------- dashboard
+function flowStrip(orders) {
+  var list = (orders || []).filter(function (o) { return o.status !== 'quoted'; });
+  return '<a class="fstrip" href="#/board" title="Open the board">' + flowTotals(list).map(function (c) {
+    return '<span class="lane s-' + c.key + (c.items.length ? '' : ' idle') + '"><span class="lhead"><span class="lnode">' + c.items.length + '</span></span>' +
+      '<span class="lname"><b>' + c.name + '</b><em>' + (c.total ? money(c.total) : c.items.length ? 'No prices yet' : 'Empty') + '</em></span></span>';
+  }).join('') + '</a>';
+}
 function dashboard() {
   window._todoBack = 'dashboard';
   Promise.all([api('/stats'), api('/todo').catch(function () { return { orders: [] }; }), api('/insights').catch(function () { return null; })]).then(function (both) {
@@ -593,7 +709,7 @@ function dashboard() {
       '<p class="sub">How the business is doing, and what needs you today.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">New 3D print order</button>' +
       '<button onclick="newOrder(\'dev\')">New web/app order</button></div></div>' +
-      insightsHtml(both[2]) +
+      insightsHtml(both[2]) + flowStrip(td.orders) +
       '<div class="card" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:center">' +
       '<h2 style="margin:0">To-do</h2><span><a class="linkish" href="#/board">Board</a> &nbsp; <a class="linkish" href="#/todo">See everything &rarr;</a></span></div>' +
       todoHtml(td.orders, true) + '</div>' +
@@ -603,16 +719,6 @@ function dashboard() {
       '<div class="tile"><b>' + (s.visits.visitors || 0) + '</b><span>website visitors</span></div>' +
       '<div class="tile"><b>' + s.conversion + '%</b><span>visitors who asked for a quote</span></div>' +
       '</div>';
-
-    html += '<h2>Pipeline</h2><div class="scroll"><table><tr>';
-    ['new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid'].forEach(function (st) {
-      html += '<th>' + (STAGE[st] || st) + '</th>';
-    });
-    html += '</tr><tr>';
-    ['new', 'quoted', 'approved', 'printing', 'ready', 'delivered', 'paid'].forEach(function (st) {
-      html += '<td><b>' + (counts[st] || 0) + '</b></td>';
-    });
-    html += '</tr></table></div>';
 
     html += '<h2>Latest requests</h2><div class="scroll"><table><tr><th>Ref</th><th>Customer</th><th>Status</th><th>When</th></tr>';
     s.recent.forEach(function (o) {
@@ -783,7 +889,7 @@ function dueCell(o) {
 function orderRow(o, opts) {
   opts = opts || {};
   var details = detailsOf(o);
-  return '<tr class="row" onclick="location.hash=\'#/order/' + o.id + '\'">' +
+  return '<tr class="row s-' + esc(o.status) + '" onclick="location.hash=\'#/order/' + o.id + '\'">' +
     dueCell(o) +
     '<td class="c-ord"><b>' + esc(whatOf(o)) + '</b><small><span class="ref">' + esc(o.ref) + '</span>' +
       (o.source === 'whatsapp' ? '<span class="wa">WA</span>' : '') + (o.files ? ' &middot; ' + o.files + ' file' + (o.files === 1 ? '' : 's') : '') +
@@ -976,15 +1082,30 @@ function clearOldQuotes(ids) {
 
 // ---------------------------------------------------------------- board
 var BOARD = [['new', 'New'], ['approved', 'Accepted'], ['printing', 'In progress'], ['ready', 'Ready for pickup'], ['delivered', 'To collect']];
+// The colour of a stage is the same everywhere: the board, the lists, the flow.
+var NEXT_STAGE = { 'new': 'approved', approved: 'printing', printing: 'ready', ready: 'delivered' };
+// One job on the board: a leaf on its stage's branch.
 function boardCard(o) {
   var d = dueLabel(o.due_date), n = nextStep(o), v = amountOf(o);
   var showDue = o.due_date && ['new', 'approved', 'printing'].indexOf(o.status) !== -1;
-  return '<div class="bcard" draggable="true" ondragstart="boardDrag(event,' + o.id + ')" ondragend="boardDragEnd()" onclick="location.hash=\'#/order/' + o.id + '\'">' +
-    '<div class="bc-top"><b>' + esc(whatOf(o)) + '</b>' + (v ? '<span class="bc-amt">' + money(v) + '</span>' : '') + '</div>' +
-    '<div class="bc-cus">' + esc(o.customer_company || o.customer_name) + ' <span class="ref">' + esc(o.ref) + '</span></div>' +
-    '<div class="bc-meta">' + (showDue ? '<span class="bc-due ' + d.cls + '">' + esc(d.text) + '</span>' : '') + (v ? payPill(o) : '') + '</div>' +
-    '<div class="bc-act">' + (n ? '<button onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + ' &rarr;</button>' : '') +
-    (o.status === 'delivered' ? '<button onclick="event.stopPropagation();todoSet(' + o.id + ',{payment:\'full\'})">Mark paid</button>' : '') + waBtn(o) + '</div></div>';
+  return '<div class="leaf"><div class="bcard" draggable="true" ondragstart="boardDrag(event,' + o.id + ')" ondragend="boardDragEnd()" onclick="location.hash=\'#/order/' + o.id + '\'">' +
+    '<div class="bc-ref">' + esc(o.ref) + (o.mode === 'dev' ? ' &middot; web &amp; app' : '') + '</div>' +
+    '<div class="bc-top"><b>' + (/^[0-9]+$/.test(String(o.quantity || '')) ? '<small>' + o.quantity + ' &times;</small> ' : '') + esc(whatOf(o)) + '</b></div>' +
+    '<div class="bc-cus">' + esc(o.customer_company || o.customer_name) + '</div>' +
+    '<div class="bc-meta">' + (v ? '<span class="bc-amt">' + money(v) + '</span>' : '<span class="bc-amt none">No price</span>') + (v ? payPill(o) : '') +
+    (showDue ? '<span class="bc-due ' + d.cls + '">' + esc(d.text) + '</span>' : '') + '</div>' +
+    '<div class="bc-act">' + (n ? '<button class="go" onclick="event.stopPropagation();todoSet(' + o.id + ',{status:\'' + n.to + '\'})">' + esc(n.label) + ' &rarr;</button>' : '') +
+    (o.status === 'delivered' ? '<button class="go" onclick="event.stopPropagation();todoSet(' + o.id + ',{payment:\'full\'})">Mark paid &#10003;</button>' : '') + waBtn(o) + '</div></div></div>';
+}
+// The stages as one line, left to right: a node per stage with its count and
+// money, joined by a moving rail. The board hangs its jobs under each node;
+// the dashboard shows the line alone.
+function flowTotals(list) {
+  return BOARD.map(function (c) {
+    var items = list.filter(function (o) { return o.status === c[0]; }), total = 0;
+    items.forEach(function (o) { total += c[0] === 'delivered' ? leftOf(o) : amountOf(o); });
+    return { key: c[0], name: c[1], items: items, total: total };
+  });
 }
 function boardDrag(ev, id) {
   ev.dataTransfer.setData('text/plain', String(id));
@@ -1007,19 +1128,18 @@ function board() {
   var kind = sessionStorage.getItem('a3d.kind') || 'all';
   api('/todo').then(function (d) {
     var list = d.orders.filter(function (o) { return o.status !== 'quoted' && (kind === 'all' || (kind === 'dev' ? o.mode === 'dev' : o.mode !== 'dev')); });
-    var html = '<div class="head"><div><h1>Board</h1><p class="sub">Every job by stage. Drag a card to the next column, or press its button.</p></div>' +
+    var worth = 0;
+    list.forEach(function (o) { worth += o.status === 'delivered' ? leftOf(o) : amountOf(o); });
+    var html = '<div class="head"><div><h1>Board</h1><p class="sub">' + list.length + (list.length === 1 ? ' job' : ' jobs') + ' in the flow' + (worth ? ', worth ' + money(worth) : '') + '. Jobs move left to right: drag a card to the next branch, or press its button.</p></div>' +
       '<div class="bar" style="margin:0"><button class="primary" onclick="newOrder(\'print\')">+ New order</button></div></div>' +
       '<div class="olbar"><div class="seg">' + [['all', 'Everything'], ['print', '3D printing'], ['dev', 'Web &amp; app']].map(function (k) {
         return '<a href="#/board" class="' + (k[0] === kind ? 'on' : '') + '" onclick="sessionStorage.setItem(\'a3d.kind\',\'' + k[0] + '\');board();return false">' + k[1] + '</a>';
       }).join('') + '</div></div><div class="board">';
-    BOARD.forEach(function (c) {
-      var items = list.filter(function (o) { return o.status === c[0]; });
-      var total = 0;
-      items.forEach(function (o) { total += c[0] === 'delivered' ? leftOf(o) : amountOf(o); });
-      html += '<div class="bcol s-' + c[0] + '" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="boardDrop(event,\'' + c[0] + '\')">' +
-        '<div class="bcol-h"><span class="st s-' + c[0] + '">' + c[1] + '</span><span class="n">' + items.length + '</span>' +
-        (total ? '<span class="tot">' + money(total) + '</span>' : '') + '</div>' +
-        (items.length ? items.map(boardCard).join('') : '<div class="bempty">Nothing here</div>') + '</div>';
+    flowTotals(list).forEach(function (c) {
+      html += '<div class="bcol lane s-' + c.key + (c.items.length ? '' : ' idle') + '" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="boardDrop(event,\'' + c.key + '\')">' +
+        '<div class="lhead"><span class="lnode">' + c.items.length + '</span></div>' +
+        '<div class="lbody"><div class="lname"><b>' + c.name + '</b><em>' + (c.total ? money(c.total) : c.items.length ? 'No prices yet' : 'Empty') + '</em></div>' +
+        (c.items.length ? c.items.map(boardCard).join('') : '<div class="leaf"><div class="bempty">Drop a job here</div></div>') + '</div></div>';
     });
     view.innerHTML = html + '</div>';
   }).catch(showError);
@@ -2324,6 +2444,7 @@ function route() {
   var h = location.hash.replace(/^#\/?/, '');
   var parts = h.split('/');
   setNav(parts[0] || '');
+  view.className = 'r-' + ((parts[0] || 'dash').split('?')[0]);
   if (parts[0] === 'todo') return todo();
   if (parts[0] === 'board') return board();
   if (parts[0] === 'money') return moneyPage(parts[1]);
