@@ -413,6 +413,21 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   .tstep.now { color:var(--ink); } .tstep.now i { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 4px var(--blue-light), 0 0 18px var(--blue); }
   .tnext { align-items:center; } .tnext .big { padding:12px 20px; font-size:15px; } .tnext .tlost { margin-left:auto; color:var(--ink-soft); }
   .tdone { color:var(--ok); font-weight:700; }
+  .pform { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap:10px 12px; margin-bottom:12px; }
+  .pform label { display:block; font-size:12px; color:var(--ink-soft); margin-bottom:4px; }
+  .pform input { width:100%; min-width:0; }
+  .pform { align-items:end; }
+  .pform .ptime { display:flex; gap:5px; align-items:center; } .pform .ptime input { flex:1; padding-left:8px; padding-right:4px; } .pform .ptime span { color:var(--ink-soft); font-size:12px; }
+  .pchips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .pchips button { padding:6px 12px; font-size:13px; } .pchips button small { opacity:.7; font-weight:400; }
+  .pdone { margin:14px 0 4px; padding:14px 16px; border-radius:12px; background:#3d7bff12; border:1px solid #3d7bff44; }
+  .pdone b { font-size:21px; display:block; } .pdone.late { background:#ff4d6a14; border-color:#ff4d6a66; } .pdone.late em { color:var(--bad); }
+  .pdone.tight em { color:var(--warn); } .pdone.ok em { color:var(--ok); } .pdone em { font-style:normal; font-weight:700; font-size:13px; }
+  .psteps { list-style:none; margin:10px 0; padding:0; font-size:14px; }
+  .psteps li { display:flex; gap:12px; padding:7px 0; border-bottom:1px solid var(--border); } .psteps li:last-child { border-bottom:0; }
+  .psteps time { flex:0 0 132px; white-space:nowrap; font-family:ui-monospace,Menlo,monospace; color:var(--blue); font-size:13px; }
+  .pstock { font-size:13px; margin:8px 0 0; } .pstock.short { color:var(--bad); } .pstock.fine { color:var(--ok); }
+  @media (max-width:900px) { .pform { grid-template-columns:repeat(2, minmax(0, 1fr)); } .psteps time { flex-basis:118px; font-size:12px; } }
   .lostbox { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 14px; border-radius:10px; background:#ff4d6a14; margin-bottom:14px; }
   @media (max-width:900px) { .tstep { font-size:10.5px; } .tstep i { width:28px; height:28px; } .tstep::before { top:13px; } .tnext .tlost { margin-left:0; } }
   .books { margin:0 0 14px; padding:9px 12px; border-radius:10px; font-size:13px; color:var(--ink-soft); background:#ffffff08; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -1255,6 +1270,8 @@ function orderDetail(id) {
     // history cards all fell into the left column and the right one sat empty.
     html += '</div>';
 
+    if (o.mode !== 'dev') html += '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Print plan</h2><div id="planbody"><p class="muted">Loading&hellip;</p></div></div>';
+
     html += '<h2>Quotes</h2>';
     if (d.quotes.length) {
       d.quotes.forEach(function (qt) {
@@ -1355,6 +1372,7 @@ function orderDetail(id) {
     html += '</ul></div></div></div>';
 
     view.innerHTML = html;
+    if (o.mode !== 'dev') loadPlan(o.id);
     if (draft && draft.rows.length) {
       draft.rows.forEach(function (r) {
         addLine();
@@ -1369,6 +1387,102 @@ function orderDetail(id) {
     if (draft && draft.note && document.getElementById('note')) document.getElementById('note').value = draft.note;
     showQboLink(o);
   }).catch(showError);
+}
+
+// ------------------------------------------------------------ print planner
+// Quantity, pieces per plate and time per plate in; which printer gets which
+// plate, when to swap beds and when it is all done out. The maths lives on
+// the server (planner.js) so chat and this page always agree.
+var planSel = null;
+function ptime(iso) {
+  var d = new Date(Date.parse(iso) - 4 * 3600000);
+  var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var hm = ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2);
+  return days[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + hm;
+}
+function loadPlan(id) {
+  api('/orders/' + id + '/plan').then(function (d) { planSel = null; drawPlan(id, d); }).catch(function (e) {
+    var box = document.getElementById('planbody');
+    if (box) box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>';
+  });
+}
+function planToggle(btn) {
+  var on = btn.className !== 'primary';
+  btn.className = on ? 'primary' : '';
+  planSel[btn.getAttribute('data-n')] = on;
+}
+function drawPlan(id, d) {
+  var box = document.getElementById('planbody');
+  if (!box || !current || current.order.id !== id) return;
+  var inp = d.inputs || {}, pl = d.plan;
+  if (!planSel) {
+    planSel = {};
+    d.printers.forEach(function (p) { planSel[p.name] = inp.printers ? inp.printers.indexOf(p.name) !== -1 : true; });
+  }
+  var mins = inp.plateMinutes || 0;
+  var grams = inp.gramsEach || d.weighed || '';
+  var html = '<div class="pform">' +
+    '<div><label>Pieces</label><input id="pqty" type="number" min="1" value="' + esc(inp.qty || d.qty || '') + '"></div>' +
+    '<div><label>Fit on one plate</label><input id="pper" type="number" min="1" value="' + esc(inp.perPlate || '') + '" placeholder="e.g. 17"></div>' +
+    '<div><label>Time for one plate</label><div class="ptime"><input id="ph" type="number" min="0" value="' + (mins ? Math.floor(mins / 60) : '') + '" placeholder="1"><span>h</span>' +
+    '<input id="pm" type="number" min="0" max="59" value="' + (mins ? mins % 60 : '') + '" placeholder="35"><span>min</span></div></div>' +
+    '<div><label>Grams per piece</label><input id="pg" type="number" min="0" step="0.1" placeholder="optional" value="' + esc(grams) + '"></div></div>' +
+    '<div class="pchips">';
+  d.printers.forEach(function (p) {
+    html += '<button type="button" data-n="' + esc(p.name) + '" class="' + (planSel[p.name] ? 'primary' : '') + '" onclick="planToggle(this)">' +
+      esc(p.name) + (p.ams ? '' : ' <small>no AMS</small>') + '</button>';
+  });
+  html += '</div><div class="bar"><label class="muted" style="cursor:pointer"><input type="checkbox" id="pnight"' + (inp.nights ? ' checked' : '') + '> I swap plates through the night too</label></div>' +
+    '<div class="bar" style="margin-bottom:0"><button class="primary" onclick="runPlan(' + id + ', false)">' + (pl ? 'Plan again from now' : 'Plan it') + '</button>' +
+    (pl ? '<button onclick="runPlan(' + id + ', true)">Clear plan</button>' : '<span class="muted">Slice one full plate in Bambu Studio to get the time.</span>') + '</div>';
+  if (pl) {
+    var v = d.verdict || { state: 'nodate', text: '' };
+    html += '<div class="pdone ' + v.state + '"><span class="muted">All ' + pl.qty + ' pieces done about</span><b>' + ptime(pl.finish) + '</b>' +
+      '<em>' + esc(v.text) + '</em> <span class="muted">' + pl.plates + (pl.plates === 1 ? ' plate' : ' plates') + ' on ' + pl.printers.length +
+      (pl.printers.length === 1 ? ' printer' : ' printers') + ', ' + pl.printerHours + ' printer hours' +
+      (pl.grams ? ', about ' + pl.grams + ' g of filament' : '') + '</span></div>';
+    if (pl.waitsForMorning) html += '<p class="muted">Some plates wait for 07:00, because nobody clears the beds between 23:00 and 07:00. Tick the night box if you will.</p>';
+    var s = d.stock || {};
+    if (s.state === 'checked') {
+      s.lines.forEach(function (l) {
+        html += '<p class="pstock ' + (l.short ? 'short' : 'fine') + '">' + (l.short ? '&#9888; ' : '&#10003; ') + esc(l.name) + ': need ' + l.need + ' ' + esc(l.unit) +
+          ', in stock ' + l.have + ' ' + esc(l.unit) + (l.short ? ', <b>' + l.short + ' ' + esc(l.unit) + ' short</b>' : '') + '</p>';
+      });
+    } else if (s.state === 'nopicks') {
+      html += '<p class="pstock muted">Pick the filament on this job in the Stock Room and the stock check shows up here.</p>';
+    } else if (s.state === 'nojob') {
+      html += '<p class="pstock muted">The stock check starts once the order is accepted and has a Stock Room job.</p>';
+    }
+    html += '<h2>What to do, and when</h2><ul class="psteps">';
+    pl.steps.forEach(function (st, i) {
+      html += '<li><time>' + ptime(st.at) + '</time><span>' + (i === 0 ? 'Start ' : 'Clear the bed and start ') + '<b>' + esc(st.printers.join(', ')) + '</b>' +
+        ' <span class="muted">(' + st.pieces + ' pieces)</span></span></li>';
+    });
+    html += '<li><time>' + ptime(pl.finish) + '</time><span><b>Last plate done.</b> Rings on, count, pack.</span></li></ul>';
+    html += '<div class="scroll"><table><tr><th>Printer</th><th class="right">Plates</th><th class="right">Pieces</th><th class="right">Done</th></tr>';
+    pl.printers.forEach(function (p) {
+      html += '<tr><td>' + esc(p.name) + '</td><td class="right">' + p.plates + '</td><td class="right">' + p.pieces + '</td><td class="right" style="white-space:nowrap">' + ptime(p.done).replace(/ \d+ \w+ /, ' ') + '</td></tr>';
+    });
+    html += '</table></div>';
+    if (pl.idle.length) html += '<p class="muted" style="margin:8px 0 0">Not needed for this job: ' + esc(pl.idle.join(', ')) + '.</p>';
+  }
+  box.innerHTML = html;
+}
+function runPlan(id, clear) {
+  var body;
+  if (clear) body = { clear: true };
+  else {
+    var names = [];
+    for (var n in planSel) if (planSel[n]) names.push(n);
+    if (!names.length) { alert('Pick at least one printer.'); return; }
+    body = {
+      qty: document.getElementById('pqty').value, per_plate: document.getElementById('pper').value,
+      plate_minutes: (Number(document.getElementById('ph').value) || 0) * 60 + (Number(document.getElementById('pm').value) || 0),
+      grams_each: document.getElementById('pg').value, nights: document.getElementById('pnight').checked, printers: names
+    };
+  }
+  api('/orders/' + id + '/plan', { method: 'POST', body: JSON.stringify(body) })
+    .then(function (d) { if (clear) planSel = null; drawPlan(id, d); }).catch(function (e) { alert(e.message); });
 }
 
 function showQboLink(o) {

@@ -38,6 +38,7 @@ on its own subdomain, so nothing about a3dprinting.com's DNS had to change.
 | `src/sentoo.js` | Sentoo client, with a mock mode until credentials arrive |
 | `src/gmail.js` | sends from the business address, builds the quote email |
 | `src/email.js` | new request alerts, through the same Gmail connection |
+| `src/planner.js` | the print planner: plates over printers, bed swaps, finish time, stock check |
 | `migrations/0001_init.sql` | the schema |
 | `test.mjs`, `test-admin.mjs` | 25 local tests, no cloud account needed |
 
