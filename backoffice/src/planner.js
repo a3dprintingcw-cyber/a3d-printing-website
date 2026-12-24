@@ -99,6 +99,8 @@ export function planPrint(inp, nowMs = Date.now()) {
   return {
     qty: inp.qty, plates: total, start: new Date(startMs).toISOString(), finish: new Date(finish).toISOString(),
     finishDay: localDay(finish), printerHours: Math.round(minutesTotal / 6) / 10,
+    // Start to finish on the clock, beds waiting for the morning included.
+    elapsedMinutes: Math.round((finish - startMs) / MIN),
     printers: used.map((p) => ({ name: p.name, plates: p.plates, pieces: p.pieces, done: new Date(p.done).toISOString() })),
     idle: free.filter((p) => !p.plates).map((p) => p.name),
     schedule: plates, steps,
